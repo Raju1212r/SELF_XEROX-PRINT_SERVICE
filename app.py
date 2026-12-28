@@ -26,6 +26,8 @@ UPLOAD_DIR = BASE_DIR / "private_uploads"
 TEST_OUTPUT_ROOT = BASE_DIR / "dry_run"
 DB_PATH = BASE_DIR / "kiosk.db"
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+MAX_REQUEST_FILES = 10
+MAX_REQUEST_BYTES = MAX_UPLOAD_BYTES * MAX_REQUEST_FILES
 CLEANUP_INTERVAL_SECONDS = 12 * 60 * 60
 PAYMENT_LOCK_CHECK_SECONDS = 60
 PAYMENT_LOCK_TIMEOUT_SECONDS = 5 * 60
@@ -36,7 +38,7 @@ TEST_OUTPUT_ROOT.mkdir(exist_ok=True)
 (TEST_OUTPUT_ROOT / "Printer 2").mkdir(exist_ok=True)
 
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
+app.config["MAX_CONTENT_LENGTH"] = MAX_REQUEST_BYTES
 app.secret_key = os.environ.get("FLASK_SECRET_KEY") or secrets.token_hex(32)
 
 
@@ -257,35 +259,63 @@ def admin_required(view):
     return wrapped
 
 
-def real_pdf(data):
-    if not data.startswith(b"%PDF-"):
-        return False
+def real_pdf(data_or_path):
+    if isinstance(data_or_path, bytes):
+        if not data_or_path.startswith(b"%PDF-"):
+            return False
+        source = io.BytesIO(data_or_path)
+    else:
+        try:
+            with open(data_or_path, "rb") as stream:
+                if not stream.read(5).startswith(b"%PDF-"):
+                    return False
+            source = str(data_or_path)
+        except Exception:
+            return False
     try:
-        reader = PdfReader(io.BytesIO(data), strict=False)
+        if isinstance(source, str):
+            reader = PdfReader(source, strict=False)
+        else:
+            reader = PdfReader(source, strict=False)
         return len(reader.pages) > 0
     except Exception:
         return False
 
 
-def real_image(data):
+def real_image(data_or_path):
     try:
-        with Image.open(io.BytesIO(data)) as image:
-            image.verify()
+        if isinstance(data_or_path, bytes):
+            with Image.open(io.BytesIO(data_or_path)) as image:
+                image.verify()
+        else:
+            with Image.open(str(data_or_path)) as image:
+                image.verify()
         return True
     except Exception:
         return False
 
 
-def count_pdf_pages(data):
-    return len(PdfReader(io.BytesIO(data), strict=False).pages)
+def count_pdf_pages(data_or_path):
+    if isinstance(data_or_path, bytes):
+        return len(PdfReader(io.BytesIO(data_or_path), strict=False).pages)
+    return len(PdfReader(str(data_or_path), strict=False).pages)
 
 
 def detect_upload(data):
-    if real_pdf(data):
-        return "pdf", count_pdf_pages(data)
-    if data.startswith(b"\xff\xd8\xff") and real_image(data):
+    if isinstance(data, bytes):
+        header = data[:8]
+    else:
+        with open(data, "rb") as stream:
+            header = stream.read(8)
+    if isinstance(data, bytes):
+        body = data
+    else:
+        body = data
+    if real_pdf(body):
+        return "pdf", count_pdf_pages(body)
+    if header.startswith(b"\xff\xd8\xff") and real_image(body):
         return "jpg", 1
-    if data.startswith(b"\x89PNG\r\n\x1a\n") and real_image(data):
+    if header.startswith(b"\x89PNG\r\n\x1a\n") and real_image(body):
         return "png", 1
     return None, 0
 
@@ -374,26 +404,39 @@ def upload():
     if not upload_files:
         flash("Choose one or more PDF, JPG or PNG files.")
         return redirect(url_for("index"))
+    if len(upload_files) > MAX_REQUEST_FILES:
+        flash("You can upload up to 10 files at once.")
+        return redirect(url_for("index"))
 
     accepted = []
     for upload_file in upload_files:
-        data = upload_file.read(MAX_UPLOAD_BYTES + 1)
-        if len(data) > MAX_UPLOAD_BYTES:
+        stored_name = secrets.token_hex(16)
+        path = UPLOAD_DIR / stored_name
+        temp = path.with_suffix(".tmp")
+        size = 0
+        with temp.open("wb") as output:
+            while True:
+                chunk = upload_file.stream.read(1024 * 1024)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if size > MAX_UPLOAD_BYTES:
+                    break
+                output.write(chunk)
+        if size > MAX_UPLOAD_BYTES:
+            temp.unlink(missing_ok=True)
             for stored_name, _ext, _pages in accepted:
                 (UPLOAD_DIR / stored_name).unlink(missing_ok=True)
             flash("A file is too large. Maximum size is 20 MB per file.")
             return redirect(url_for("index"))
-        ext, pages = detect_upload(data)
+        os.replace(temp, path)
+        ext, pages = detect_upload(path)
         if not ext:
+            path.unlink(missing_ok=True)
             for stored_name, _ext, _pages in accepted:
                 (UPLOAD_DIR / stored_name).unlink(missing_ok=True)
             flash("Upload rejected. Only real PDF, JPG or PNG files are accepted.")
             return redirect(url_for("index"))
-        stored_name = secrets.token_hex(16)
-        path = UPLOAD_DIR / stored_name
-        temp = path.with_suffix(".tmp")
-        temp.write_bytes(data)
-        os.replace(temp, path)
         accepted.append((stored_name, ext, pages))
 
     first_name, first_ext, _first_pages = accepted[0]

@@ -2,12 +2,62 @@
 {% block content %}
 <h1>Print from your phone</h1>
 <p>Enter your name and upload one or more PDF, JPG or PNG files (20 MB each).</p>
-<form method="post" action="{{ url_for('upload') }}" enctype="multipart/form-data">
+<form id="upload-form" method="post" action="{{ url_for('upload') }}" enctype="multipart/form-data">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <label>Your name
     <input type="text" name="customer_name" maxlength="100" autocomplete="name" required>
   </label>
-  <input type="file" name="documents" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" multiple required>
-  <button type="submit">Next</button>
+  <input id="documents" type="file" name="documents" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" multiple required>
+  <p id="file-summary"></p>
+  <progress id="upload-progress" max="100" value="0" hidden></progress>
+  <p id="upload-status"></p>
+  <button id="upload-button" type="submit">Next</button>
 </form>
+<script>
+const form=document.querySelector('#upload-form');
+const input=document.querySelector('#documents');
+const button=document.querySelector('#upload-button');
+const progress=document.querySelector('#upload-progress');
+const statusText=document.querySelector('#upload-status');
+const summary=document.querySelector('#file-summary');
+input.addEventListener('change', () => {
+  summary.textContent=input.files.length ? `${input.files.length} file(s) selected` : '';
+});
+form.addEventListener('submit', event => {
+  event.preventDefault();
+  if (!form.checkValidity()) {
+    form.reportValidity();
+    return;
+  }
+  button.disabled=true;
+  button.textContent='Uploading...';
+  progress.hidden=false;
+  progress.value=0;
+  statusText.textContent='Uploading files...';
+  const request=new XMLHttpRequest();
+  request.open('POST', form.action);
+  request.upload.addEventListener('progress', event => {
+    if (event.lengthComputable) {
+      const percent=Math.round((event.loaded/event.total)*100);
+      progress.value=percent;
+      statusText.textContent=`Uploading... ${percent}%`;
+    }
+  });
+  request.addEventListener('load', () => {
+    statusText.textContent='Checking files and opening print options...';
+    if (request.responseURL) {
+      window.location.assign(request.responseURL);
+    } else {
+      window.location.reload();
+    }
+  });
+  request.addEventListener('error', () => {
+    button.disabled=false;
+    button.textContent='Next';
+    progress.hidden=true;
+    statusText.textContent='Upload failed. Please try again.';
+  });
+  request.send(new FormData(form));
+});
+</script>
 {% endblock %}

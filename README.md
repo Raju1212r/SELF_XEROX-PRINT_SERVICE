@@ -146,3 +146,9 @@ count back to a positive value in Change settings.
 ```powershell
 py -3.13 -m pytest -q
 ```
+
+## Fast uploads
+
+Customer files are streamed directly to temporary storage instead of being held
+fully in server memory. The upload page shows selected file count and transfer
+progress. Up to 10 files can be submitted in one job, with 20 MB allowed per file.
