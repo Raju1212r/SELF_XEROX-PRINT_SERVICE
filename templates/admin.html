@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Kiosk administration{% endblock %}
+{% block content %}
+<div class="admin-page">
+<meta http-equiv="refresh" content="5">
+<h1>Admin - Live Jobs</h1>
+<form method="post" action="{{ url_for('admin_logout') }}" class="logout">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button type="submit">Log out</button>
+</form>
+
+<div class="grid live-counters">
+  <div><strong>{{ job_counts.get('paid_pending_confirmation', 0) }}</strong><br>Awaiting confirmation</div>
+  <div><strong>{{ job_counts.get('queued', 0) + job_counts.get('printing', 0) }}</strong><br>Printing</div>
+  <div><strong>{{ job_counts.get('completed', 0) }}</strong><br>Completed</div>
+  <div><strong>{{ job_counts.get('failed', 0) }}</strong><br>Needs attention</div>
+</div>
+
+<details>
+<summary><strong>Change settings</strong></summary>
+<h2>Settings</h2>
+<form method="post" action="{{ url_for('admin_settings') }}" class="grid">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>UPI ID<input name="upi_id" value="{{ s.upi_id }}"></label>
+  <label>Payee name<input name="payee_name" value="{{ s.payee_name }}"></label>
+  <label>B&amp;W price per page<input name="bw_price" type="number" min="0" step="0.01" value="{{ '%.2f'|format(s.bw_price) }}"></label>
+  <label>Colour price per page<input name="colour_price" type="number" min="0" step="0.01" value="{{ '%.2f'|format(s.colour_price) }}"></label>
+  <label>Printer 1<input name="printer1" value="{{ s.printer1 }}" list="printers"></label>
+  <label>Printer 2<input name="printer2" value="{{ s.printer2 }}" list="printers"></label>
+  <datalist id="printers"></datalist>
+  <label>Fixed kiosk address<input name="public_address" value="{{ s.public_address }}" placeholder="http://192.168.1.20:8000"></label>
+  <label>SumatraPDF path<input name="sumatra_path" value="{{ s.sumatra_path }}" placeholder="C:\Program Files\SumatraPDF\SumatraPDF.exe"></label>
+  <label>New admin password<input type="password" name="new_password" placeholder="Leave blank to keep"></label>
+  <label><input type="checkbox" name="paused" value="1" {% if s.paused %}checked{% endif %}> Pause kiosk</label>
+  <label><input type="checkbox" name="test_mode" value="1" {% if s.test_mode %}checked{% endif %}> Test mode (save to folders)</label>
+  <button type="submit">Save settings</button>
+</form>
+<p><a href="{{ url_for('printable_poster') }}" target="_blank">Open printable poster</a></p>
+</details>
+
+{% if active_job %}
+<h2>Active payment lock</h2>
+<p>
+  Job <strong>{{ active_job }}</strong>
+  {% if active_job_details %} - {{ active_job_details.customer_name or 'Unknown customer' }}{% endif %}
+  is using the UPI step. It expires after {{ lock_timeout_minutes }} minutes.
+</p>
+<form method="post" action="{{ url_for('release_active_payment_lock') }}" class="inline">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button type="submit">Release lock</button>
+</form>
+{% else %}
+<p><strong>Payment lock:</strong> Available for the next customer.</p>
+{% endif %}
+
+<h2>Jobs</h2>
+<div class="job-list">
+  {% for job in jobs %}
+  <article class="job-card">
+    <div class="job-card-header">
+      <div><span class="job-label">Job</span><strong class="job-id">{{ job.id }}</strong></div>
+      <span class="job-status status-{{ job.status }}">{{ job.status|replace('_',' ')|title }}</span>
+    </div>
+    <div class="job-details">
+      <div><span>Customer</span><strong>{{ job.customer_name or '-' }}</strong></div>
+      <div><span>Pages</span><strong>{{ job.pages }}</strong></div>
+      <div><span>Mode</span><strong>{{ job.mode|title }}</strong></div>
+      <div><span>Copies</span><strong>{{ job.copies }}</strong></div>
+      <div><span>Amount</span><strong>₹{{ job.amount }}</strong></div>
+      <div><span>UPI UTR</span><strong>{{ job.payment_utr or '-' }}</strong></div>
+    </div>
+    <div class="job-actions">
+      {% if job.status == 'paid_pending_confirmation' %}
+      <form method="post" action="{{ url_for('admin_job_action', job_id=job.id, action='confirm') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button>Confirm</button>
+      </form>
+      {% endif %}
+      {% if job.status in ('paid_pending_confirmation','refund_required','printing','failed') %}
+      <form method="post" action="{{ url_for('admin_job_action', job_id=job.id, action='reject') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="danger">Reject/refund</button>
+      </form>
+      {% endif %}
+      {% if job.status == 'failed' %}
+      <form method="post" action="{{ url_for('admin_job_action', job_id=job.id, action='retry') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="secondary">Retry</button>
+      </form>
+      {% endif %}
+    </div>
+  </article>
+  {% else %}<p class="empty-state">No jobs yet.</p>{% endfor %}
+</div>
+<script>
+fetch('{{ url_for("admin_printers") }}').then(r => r.json()).then(d => {
+  const list=document.querySelector('#printers');
+  d.printers.forEach(name => list.append(new Option(name,name)));
+});
+</script>
+</div>
+{% endblock %}

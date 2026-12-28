@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Print from your phone</h1>
+<p>Enter your name and upload one or more PDF, JPG or PNG files (20 MB each).</p>
+<form method="post" action="{{ url_for('upload') }}" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>Your name
+    <input type="text" name="customer_name" maxlength="100" autocomplete="name" required>
+  </label>
+  <input type="file" name="documents" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" multiple required>
+  <button type="submit">Next</button>
+</form>
+{% endblock %}

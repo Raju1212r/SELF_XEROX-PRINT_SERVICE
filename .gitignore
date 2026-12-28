@@ -1,0 +1,12 @@
+__pycache__/
+.pytest_cache/
+*.py[cod]
+*.db
+*.sqlite
+*.sqlite3
+private_uploads/
+dry_run/
+.env
+.flask_session/
+*.log
+kiosk-qr.png

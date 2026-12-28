@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Job status{% endblock %}
+{% block content %}
+<h1>Job {{ job.id }}</h1>
+<p><strong>Customer:</strong> {{ job.customer_name }}</p>
+{% if job.payment_utr %}
+<p><strong>UPI UTR:</strong> {{ job.payment_utr }}</p>
+{% endif %}
+{% if job.status == 'paid_pending_confirmation' %}
+<p class="status">Payment received - awaiting shop confirmation</p>
+<p>Please keep this job number. Your document is not printed yet.</p>
+{% elif job.status == 'queued' or job.status == 'printing' %}
+<p class="status">Confirmed - preparing your print</p>
+<p>Please wait near the kiosk. Your document will be printed shortly.</p>
+{% elif job.status == 'completed' %}
+<p class="status">Print ready for collection</p>
+<p>Collect your document by showing job number <strong>{{ job.id }}</strong>.</p>
+{% elif job.status == 'failed' %}
+<p class="status">Print failed</p>
+<p>Please show this job number to the kiosk administrator.</p>
+{% elif job.status == 'rejected' %}
+<p class="status">Payment rejected</p>
+<p>Contact the kiosk administrator with job number <strong>{{ job.id }}</strong>.</p>
+{% elif job.status == 'refund_required' %}
+<p class="status">Refund required</p>
+<p>Contact the kiosk administrator with job number <strong>{{ job.id }}</strong>.</p>
+{% elif job.status == 'expired' %}
+<p class="status">Payment window expired</p>
+<p>No print was made for this job.</p>
+{% else %}
+<p class="status">Waiting for payment</p>
+<p>Please complete the UPI payment step.</p>
+{% endif %}
+{% endblock %}

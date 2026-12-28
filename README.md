@@ -1,0 +1,132 @@
+# Self-Service Print Kiosk
+
+## Start in test mode
+
+Test mode is enabled by default. It writes a copy of each accepted document into:
+
+- `dry_run/Printer 1/`
+- `dry_run/Printer 2/`
+
+It never sends a real print job.
+
+```powershell
+cd "C:\Users\RAJU GARDAS\OneDrive\Desktop\project1"
+py -3.13 -m pip install -r requirements.txt
+py -3.13 app.py
+```
+
+Open `http://127.0.0.1:8000/` locally.
+
+If port 8000 is already in use, start on another port:
+
+```powershell
+$env:KIOSK_PORT="8001"
+py -3.13 app.py
+```
+
+## Internet access for users
+
+For customers using mobile internet instead of the kiosk Wi-Fi, start both the
+Flask server and public tunnel:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+.\start-public-kiosk.ps1
+```
+
+Localtunnel prints a temporary public HTTPS URL such as:
+`https://tame-roses-judge-xf6n.loca.lt`
+
+Set that URL as the **Fixed kiosk address** in the admin panel and print the
+poster. Keep the laptop and both terminal windows running.
+
+Quick Tunnel URLs are temporary and change whenever the tunnel restarts. For a
+permanent QR address, create a Cloudflare account, add a named tunnel and a
+domain, then replace the tunnel start command with that named tunnel.
+
+Then open `http://127.0.0.1:8001/` locally.
+
+The default admin password is `12345`. Change it from the admin settings page with
+**New admin password**.
+
+To choose a different password before first startup, set:
+
+```powershell
+$env:ADMIN_PASSWORD="12345"
+$env:FLASK_SECRET_KEY="choose-a-long-random-secret"
+py -3.13 app.py
+```
+
+Admin: `http://127.0.0.1:8000/admin`
+
+## Windows and SumatraPDF
+
+Install physical printers in Windows and copy the exact printer names shown in
+**Settings**. Install SumatraPDF, set its executable path in the admin panel, then
+configure Printer 1 and Printer 2. Leave Test mode checked until you are ready.
+
+Do not enable real printing until you approve it. To print a real page, turn off
+Test mode only after approval and use a paid test job.
+
+## Fixed QR and Wi-Fi address
+
+Set **Fixed kiosk address** in the admin panel to the laptop's static address, for
+example `http://192.168.1.20:8000`. The saved address is persistent. Open
+`/print` for a printable poster. The QR contains that saved address.
+
+Reserve the laptop IP in the router/DHCP reservation settings:
+
+1. Find the laptop Wi-Fi IPv4 address with `ipconfig`.
+2. Find the laptop's Wi-Fi MAC address in adapter details.
+3. In the router admin page, create a DHCP reservation using that MAC and IPv4 address.
+4. Keep Wi-Fi and power adapters active. Optionally set the Windows network profile to Private.
+
+## macOS/Linux
+
+Install dependencies and run `python3 app.py`. Printing uses `lp` and requires
+printer names to exist in `lpstat -a`.
+
+## Automatic cleanup
+
+The cleanup worker checks unpaid and paid-but-unconfirmed expirations every
+minute. It runs the full sweep every 12 hours, removing completed uploads and
+marking paid-but-unconfirmed uploads older than 24 hours for refund.
+
+## Customer name and multiple files
+
+Customers must enter their name before uploading. They may select multiple PDF,
+JPG or PNG files in one job. Each file is limited to 20 MB. Pages are counted
+from all uploaded documents and used for the single exact UPI amount.
+
+## Real printing and soft-copy fallback
+
+Real mode is enabled. If the selected physical printer is unavailable or
+SumatraPDF is not installed, the job is saved as a soft copy in
+`dry_run/Printer 1` or `dry_run/Printer 2` instead of being marked failed.
+
+## One-at-a-time UPI step
+
+When a customer confirms print options and reaches the UPI payment step, the
+server holds a payment lock for that job. Other customers see a wait page and
+cannot upload another file until the current job is confirmed or rejected, or
+its 10-minute unpaid window expires.
+
+The payment lock refreshes while the UPI page is open and automatically expires
+after 5 minutes if the customer's internet is lost before payment. Tapping
+"I have paid" releases the lock immediately so the next customer can proceed.
+
+## Free manual payment confirmation
+
+This setup uses the normal static UPI QR and has no payment-gateway fees.
+After paying, the customer enters the UPI transaction/reference number (UTR).
+The admin matches this reference and the exact amount in the UPI app, then
+presses Confirm or Reject/refund in the live dashboard.
+
+The UTR improves manual verification but does not prove payment automatically.
+A regulated payment gateway is required for automatic real-time confirmation.
+
+## Tests
+
+```powershell
+py -3.13 -m pytest -q
+```

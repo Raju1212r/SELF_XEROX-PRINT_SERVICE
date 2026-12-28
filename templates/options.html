@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Print options{% endblock %}
+{% block content %}
+<h1>Choose print options</h1>
+<p>{{ job.pages }} page(s)</p>
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>Print style
+    <select name="mode">
+      <option value="bw">Black &amp; white</option>
+      <option value="colour">Colour</option>
+    </select>
+  </label>
+  <label>Sides
+    <select name="sides">
+      <option value="one">One-sided</option>
+      <option value="two">Two-sided</option>
+    </select>
+  </label>
+  <label>Copies
+    <input type="number" name="copies" min="1" max="999" value="1" required>
+  </label>
+  <button type="submit">Next</button>
+</form>
+{% endblock %}

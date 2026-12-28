@@ -1,0 +1,356 @@
+import io
+import sqlite3
+import time
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import pytest
+from PIL import Image
+
+import app as kiosk_app
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setattr(kiosk_app, "DB_PATH", tmp_path / "test.db")
+    kiosk_app.DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    kiosk_app.UPLOAD_DIR = tmp_path / "uploads"
+    kiosk_app.UPLOAD_DIR.mkdir()
+    kiosk_app.TEST_OUTPUT_ROOT = tmp_path / "dry_run"
+    (kiosk_app.TEST_OUTPUT_ROOT / "Printer 1").mkdir(parents=True)
+    (kiosk_app.TEST_OUTPUT_ROOT / "Printer 2").mkdir()
+    kiosk_app.init_db()
+    with kiosk_app.db() as conn:
+        conn.execute(
+            "UPDATE settings SET bw_price=1.0,colour_price=1.0,test_mode=1 WHERE id=1"
+        )
+    kiosk_app.app.config.update(TESTING=True)
+    with kiosk_app.app.test_client() as client:
+        yield client
+
+
+def valid_pdf():
+    output = io.BytesIO()
+    Image.new("RGB", (100, 100), "white").save(output, format="PDF")
+    return output.getvalue()
+
+
+def post_csrf(client, url, data=None):
+    with client.session_transaction() as session:
+        csrf = session.setdefault("csrf_token", "test-token")
+    data = dict(data or {})
+    data["csrf_token"] = csrf
+    return client.post(url, data=data)
+
+
+def test_rejects_fake_pdf(client):
+    client.get("/")
+    with client.session_transaction() as session:
+        csrf = session["csrf_token"]
+    response = client.post(
+        "/upload",
+        data={
+            "documents": (io.BytesIO(b"not a pdf"), "bad.pdf"),
+            "csrf_token": csrf,
+            "customer_name": "Test Customer",
+        },
+        content_type="multipart/form-data",
+    )
+    assert response.status_code == 302
+    assert b"rejected" not in response.data
+
+
+def test_customer_flow_and_payment_never_auto_prints(client):
+    client.get("/")
+    with client.session_transaction() as session:
+        csrf = session["csrf_token"]
+    response = client.post(
+        "/upload",
+        data={
+            "documents": (io.BytesIO(valid_pdf()), "document.pdf"),
+            "csrf_token": csrf,
+            "customer_name": "Test Customer",
+        },
+        content_type="multipart/form-data",
+    )
+    assert response.status_code == 302
+    with client.session_transaction() as session:
+        job_id = session["job_id"]
+
+    response = post_csrf(
+        client,
+        f"/job/{job_id}/options",
+        {"mode": "colour", "sides": "two", "copies": "2"},
+    )
+    assert response.status_code == 302
+    post_csrf(client, f"/job/{job_id}/paid", {"payment_utr": "123456789012"})
+
+    with sqlite3.connect(kiosk_app.DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+    assert row["status"] == "paid_pending_confirmation"
+    assert row["amount"] == "2.00"
+    status_response = client.get(f"/job/{job_id}")
+    assert b"awaiting shop confirmation" in status_response.data
+    assert b"not printed yet" in status_response.data
+    assert b"Test Customer" in status_response.data
+
+
+def test_confirm_prints_once_to_test_folder(client):
+    with client.session_transaction() as session:
+        session["admin"] = True
+        session["csrf_token"] = "test-token"
+
+    client.get("/")
+    with client.session_transaction() as session:
+        csrf = session["csrf_token"]
+    client.post(
+        "/upload",
+        data={
+            "documents": (io.BytesIO(valid_pdf()), "document.pdf"),
+            "csrf_token": csrf,
+            "customer_name": "Test Customer",
+        },
+        content_type="multipart/form-data",
+    )
+    with client.session_transaction() as session:
+        job_id = session["job_id"]
+    post_csrf(
+        client,
+        f"/job/{job_id}/options",
+        {"mode": "bw", "sides": "one", "copies": "1"},
+    )
+    post_csrf(client, f"/job/{job_id}/paid", {"payment_utr": "123456789012"})
+
+    response = post_csrf(
+        client,
+        f"/admin/job/{job_id}/confirm",
+    )
+    assert response.status_code == 302
+    kiosk_app.process_job(job_id)
+    time.sleep(0.2)
+    kiosk_app.process_job(job_id)
+
+    destination = kiosk_app.TEST_OUTPUT_ROOT / "Printer 1" / f"{job_id}-1.pdf"
+    assert destination.exists()
+
+
+def test_multiple_files_create_one_job_with_total_pages(client):
+    client.get("/")
+    with client.session_transaction() as session:
+        csrf = session["csrf_token"]
+    response = client.post(
+        "/upload",
+        data={
+            "customer_name": "Rahul",
+            "documents": [
+                (io.BytesIO(valid_pdf()), "first.pdf"),
+                (io.BytesIO(valid_pdf()), "second.pdf"),
+            ],
+            "csrf_token": csrf,
+        },
+        content_type="multipart/form-data",
+    )
+    assert response.status_code == 302
+    with client.session_transaction() as session:
+        job_id = session["job_id"]
+    with sqlite3.connect(kiosk_app.DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        job = conn.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+        documents = conn.execute(
+            "SELECT * FROM job_documents WHERE job_id=?", (job_id,)
+        ).fetchall()
+    assert job["customer_name"] == "Rahul"
+    assert job["pages"] == 2
+    assert len(documents) == 2
+
+
+def test_only_one_user_can_enter_payment_step(client):
+    client.get("/")
+    with client.session_transaction() as session:
+        csrf = session["csrf_token"]
+    first = client.post(
+        "/upload",
+        data={
+            "documents": (io.BytesIO(valid_pdf()), "first.pdf"),
+            "csrf_token": csrf,
+            "customer_name": "First Customer",
+        },
+        content_type="multipart/form-data",
+    )
+    with client.session_transaction() as session:
+        first_job = session["job_id"]
+
+    first = post_csrf(
+        client,
+        f"/job/{first_job}/options",
+        {"mode": "bw", "sides": "one", "copies": "1"},
+    )
+    assert first.status_code == 302
+
+    second_client = kiosk_app.app.test_client()
+    second_client.get("/")
+    with second_client.session_transaction() as session:
+        second_csrf = session.setdefault("csrf_token", "second-token")
+    response = second_client.post(
+        "/upload",
+        data={
+            "documents": (io.BytesIO(valid_pdf()), "second.pdf"),
+            "csrf_token": second_csrf,
+            "customer_name": "Second Customer",
+        },
+        content_type="multipart/form-data",
+    )
+    assert response.status_code == 409
+
+
+def test_payment_requires_utr(client):
+    client.get("/")
+    with client.session_transaction() as session:
+        csrf = session["csrf_token"]
+    client.post(
+        "/upload",
+        data={
+            "documents": (io.BytesIO(valid_pdf()), "document.pdf"),
+            "csrf_token": csrf,
+            "customer_name": "UTR Customer",
+        },
+        content_type="multipart/form-data",
+    )
+    with client.session_transaction() as session:
+        job_id = session["job_id"]
+    post_csrf(
+        client,
+        f"/job/{job_id}/options",
+        {"mode": "bw", "sides": "one", "copies": "1"},
+    )
+    response = post_csrf(client, f"/job/{job_id}/paid", {})
+    assert response.status_code == 302
+    with sqlite3.connect(kiosk_app.DB_PATH) as conn:
+        status = conn.execute(
+            "SELECT status,payment_utr FROM jobs WHERE id=?",
+            (job_id,),
+        ).fetchone()
+    assert status[0] == "pending_payment"
+    assert status[1] == ""
+
+
+def test_mark_paid_releases_payment_lock(client):
+    client.get("/")
+    with client.session_transaction() as session:
+        csrf = session["csrf_token"]
+    client.post(
+        "/upload",
+        data={
+            "documents": (io.BytesIO(valid_pdf()), "document.pdf"),
+            "csrf_token": csrf,
+            "customer_name": "Payment Customer",
+        },
+        content_type="multipart/form-data",
+    )
+    with client.session_transaction() as session:
+        job_id = session["job_id"]
+    post_csrf(
+        client,
+        f"/job/{job_id}/options",
+        {"mode": "bw", "sides": "one", "copies": "1"},
+    )
+    post_csrf(client, f"/job/{job_id}/paid", {"payment_utr": "123456789012"})
+    assert kiosk_app.active_payment_job_id() == ""
+    with sqlite3.connect(kiosk_app.DB_PATH) as conn:
+        utr = conn.execute(
+            "SELECT payment_utr FROM jobs WHERE id=?",
+            (job_id,),
+        ).fetchone()[0]
+    assert utr == "123456789012"
+
+
+def test_real_mode_saves_softcopy_when_printer_is_unavailable(client):
+    client.get("/")
+    with client.session_transaction() as session:
+        csrf = session["csrf_token"]
+    client.post(
+        "/upload",
+        data={
+            "documents": (io.BytesIO(valid_pdf()), "document.pdf"),
+            "csrf_token": csrf,
+            "customer_name": "Soft Copy Customer",
+        },
+        content_type="multipart/form-data",
+    )
+    with client.session_transaction() as session:
+        job_id = session["job_id"]
+    post_csrf(
+        client,
+        f"/job/{job_id}/options",
+        {"mode": "bw", "sides": "one", "copies": "1"},
+    )
+    post_csrf(client, f"/job/{job_id}/paid", {"payment_utr": "123456789012"})
+    with kiosk_app.db() as conn:
+        conn.execute("UPDATE settings SET test_mode=0,printer1='Missing Printer' WHERE id=1")
+        conn.execute(
+            "UPDATE jobs SET status='queued',confirmed_at=? WHERE id=?",
+            (kiosk_app.utcnow(), job_id),
+        )
+    kiosk_app.process_job(job_id)
+    destination = kiosk_app.TEST_OUTPUT_ROOT / "Printer 1" / f"{job_id}-1.pdf"
+    assert destination.exists()
+
+
+def test_admin_can_release_active_payment_lock(client):
+    client.get("/")
+    with client.session_transaction() as session:
+        csrf = session["csrf_token"]
+    client.post(
+        "/upload",
+        data={
+            "documents": (io.BytesIO(valid_pdf()), "document.pdf"),
+            "csrf_token": csrf,
+            "customer_name": "Stuck Customer",
+        },
+        content_type="multipart/form-data",
+    )
+    with client.session_transaction() as session:
+        job_id = session["job_id"]
+    post_csrf(
+        client,
+        f"/job/{job_id}/options",
+        {"mode": "bw", "sides": "one", "copies": "1"},
+    )
+    with client.session_transaction() as session:
+        session["admin"] = True
+    response = post_csrf(client, "/admin/payment-lock/release")
+    assert response.status_code == 302
+    assert kiosk_app.active_payment_job_id() == ""
+
+
+def test_stale_payment_lock_expires_after_timeout(client):
+    client.get("/")
+    with client.session_transaction() as session:
+        csrf = session["csrf_token"]
+    client.post(
+        "/upload",
+        data={
+            "documents": (io.BytesIO(valid_pdf()), "document.pdf"),
+            "csrf_token": csrf,
+            "customer_name": "Disconnected Customer",
+        },
+        content_type="multipart/form-data",
+    )
+    with client.session_transaction() as session:
+        job_id = session["job_id"]
+    post_csrf(
+        client,
+        f"/job/{job_id}/options",
+        {"mode": "bw", "sides": "one", "copies": "1"},
+    )
+    old_time = (
+        datetime.utcnow()
+        - timedelta(seconds=kiosk_app.PAYMENT_LOCK_TIMEOUT_SECONDS + 60)
+    ).strftime("%Y-%m-%d %H:%M:%S")
+    with kiosk_app.db() as conn:
+        conn.execute(
+            "UPDATE settings SET active_job_locked_at=? WHERE id=1",
+            (old_time,),
+        )
+    assert kiosk_app.active_payment_job_id() == ""

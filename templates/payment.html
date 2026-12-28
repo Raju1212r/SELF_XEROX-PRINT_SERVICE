@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Payment{% endblock %}
+{% block content %}
+<h1>Pay ₹{{ job.amount }}</h1>
+<p><strong>Customer:</strong> {{ job.customer_name }}</p>
+<img class="qr" src="{{ url_for('upi_qr', job_id=job.id) }}" alt="UPI payment QR">
+<p><a class="button" href="{{ upi }}">Open UPI app</a></p>
+<form method="post" action="{{ url_for('mark_paid', job_id=job.id) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>UPI transaction/reference number (UTR)
+    <input type="text" name="payment_utr" minlength="6" maxlength="35"
+           pattern="[A-Za-z0-9/-]+" autocomplete="off" required
+           placeholder="Enter the UTR from the UPI app">
+  </label>
+  <button type="submit">I have paid</button>
+</form>
+<script>
+setInterval(() => {
+  fetch('{{ url_for("payment_heartbeat", job_id=job.id) }}').catch(() => {});
+}, 60000);
+</script>
+{% endblock %}

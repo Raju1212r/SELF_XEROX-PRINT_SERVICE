@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Please wait{% endblock %}
+{% block content %}
+<h1>Please wait</h1>
+<p>Another customer is currently on the UPI payment step.</p>
+<p>No payment or print job has been started for you.</p>
+<p>This page will check automatically and continue in about 5 minutes if the lock expires.</p>
+<script>
+setInterval(() => window.location.reload(), 15000);
+</script>
+{% endblock %}
