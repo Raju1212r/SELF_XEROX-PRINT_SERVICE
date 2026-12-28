@@ -276,6 +276,20 @@ def test_admin_live_endpoint_updates_without_full_page(client):
     assert "Payment lock" in payload["paymentLock"]
 
 
+def test_printer_bundle_warning_is_orange_live_data(client):
+    with kiosk_app.db() as conn:
+        conn.execute(
+            "UPDATE settings SET printer1_bundles=0,printer2_bundles=2 WHERE id=1"
+        )
+    with client.session_transaction() as session:
+        session["admin"] = True
+        session["csrf_token"] = "test-token"
+    response = client.get("/admin/live")
+    payload = response.get_json()
+    assert "Printer 1" in payload["paperWarning"]
+    assert "Paper bundles finished" in payload["paperWarning"]
+
+
 def test_real_mode_saves_softcopy_when_printer_is_unavailable(client):
     client.get("/")
     with client.session_transaction() as session:

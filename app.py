@@ -97,6 +97,14 @@ def init_db():
                 conn.execute(
                     "ALTER TABLE settings ADD COLUMN payment_qr_name TEXT NOT NULL DEFAULT ''"
                 )
+            if "printer1_bundles" not in settings_columns_now:
+                conn.execute(
+                    "ALTER TABLE settings ADD COLUMN printer1_bundles INTEGER NOT NULL DEFAULT 1"
+                )
+            if "printer2_bundles" not in settings_columns_now:
+                conn.execute(
+                    "ALTER TABLE settings ADD COLUMN printer2_bundles INTEGER NOT NULL DEFAULT 1"
+                )
 
         conn.executescript("""
         CREATE TABLE IF NOT EXISTS settings (
@@ -113,6 +121,8 @@ def init_db():
             admin_password_hash TEXT NOT NULL DEFAULT '',
             sumatra_path TEXT NOT NULL DEFAULT '',
             payment_qr_name TEXT NOT NULL DEFAULT '',
+            printer1_bundles INTEGER NOT NULL DEFAULT 1,
+            printer2_bundles INTEGER NOT NULL DEFAULT 1,
             active_job_id TEXT NOT NULL DEFAULT '',
             active_job_locked_at TEXT NOT NULL DEFAULT ''
         );
@@ -677,8 +687,18 @@ def admin_live():
         f'<div><strong>{job_counts.get("completed", 0)}</strong><br>Completed</div>'
         f'<div><strong>{job_counts.get("failed", 0)}</strong><br>Needs attention</div>'
     )
+    warnings = []
+    if s["printer1_bundles"] == 0:
+        warnings.append("<strong>Printer 1:</strong> Paper bundles finished.")
+    if s["printer2_bundles"] == 0:
+        warnings.append("<strong>Printer 2:</strong> Paper bundles finished.")
+    paper_warning = (
+        '<div class="paper-warning">' + "<br>".join(warnings) + "</div>"
+        if warnings else ""
+    )
     return jsonify(
         counters=counters,
+        paperWarning=paper_warning,
         paymentLock=render_template(
             "admin_live_status.html",
             active_job=active_job,
@@ -720,6 +740,8 @@ def admin_settings():
         "sumatra_path": request.form.get("sumatra_path", "").strip(),
         "paused": 1 if request.form.get("paused") == "1" else 0,
         "test_mode": 1 if request.form.get("test_mode") == "1" else 0,
+        "printer1_bundles": request.form.get("printer1_bundles", "1").strip(),
+        "printer2_bundles": request.form.get("printer2_bundles", "1").strip(),
     }
     try:
         bw = Decimal(fields["bw_price"])
@@ -728,6 +750,10 @@ def admin_settings():
             raise ValueError
         fields["bw_price"] = float(bw.quantize(Decimal("0.01")))
         fields["colour_price"] = float(colour.quantize(Decimal("0.01")))
+        printer1_bundles = int(fields["printer1_bundles"])
+        printer2_bundles = int(fields["printer2_bundles"])
+        if printer1_bundles < 0 or printer2_bundles < 0:
+            raise ValueError
     except Exception:
         flash("Prices must be valid non-negative amounts.")
         return redirect(url_for("admin"))
@@ -739,12 +765,14 @@ def admin_settings():
         conn.execute(
             """UPDATE settings SET upi_id=?,payee_name=?,bw_price=?,colour_price=?,
                printer1=?,printer2=?,public_address=?,paused=?,test_mode=?,
-               sumatra_path=?,payment_qr_name=?,admin_password_hash=? WHERE id=1""",
+               sumatra_path=?,payment_qr_name=?,printer1_bundles=?,printer2_bundles=?,
+               admin_password_hash=? WHERE id=1""",
             (
                 fields["upi_id"], fields["payee_name"], fields["bw_price"],
                 fields["colour_price"], fields["printer1"], fields["printer2"],
                 fields["public_address"], fields["paused"], fields["test_mode"],
-                fields["sumatra_path"], payment_qr_name, password_hash,
+                fields["sumatra_path"], payment_qr_name, printer1_bundles,
+                printer2_bundles, password_hash,
             ),
         )
     flash("Settings saved.")

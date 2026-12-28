@@ -8,6 +8,15 @@
   <button type="submit">Log out</button>
 </form>
 
+<div id="paper-warning">
+{% if s.printer1_bundles == 0 or s.printer2_bundles == 0 %}
+<div class="paper-warning">
+  {% if s.printer1_bundles == 0 %}<strong>Printer 1:</strong> Paper bundles finished.{% endif %}
+  {% if s.printer2_bundles == 0 %}{% if s.printer1_bundles == 0 %}<br>{% endif %}<strong>Printer 2:</strong> Paper bundles finished.{% endif %}
+</div>
+{% endif %}
+</div>
+
 <div class="grid live-counters" id="live-counters">
   <div><strong>{{ job_counts.get('paid_pending_confirmation', 0) }}</strong><br>Awaiting confirmation</div>
   <div><strong>{{ job_counts.get('queued', 0) + job_counts.get('printing', 0) }}</strong><br>Printing</div>
@@ -30,6 +39,8 @@
   <label>Colour price per page<input name="colour_price" type="number" min="0" step="0.01" value="{{ '%.2f'|format(s.colour_price) }}"></label>
   <label>Printer 1<input name="printer1" value="{{ s.printer1 }}" list="printers"></label>
   <label>Printer 2<input name="printer2" value="{{ s.printer2 }}" list="printers"></label>
+  <label>Printer 1 bundles remaining<input name="printer1_bundles" type="number" min="0" step="1" value="{{ s.printer1_bundles }}"></label>
+  <label>Printer 2 bundles remaining<input name="printer2_bundles" type="number" min="0" step="1" value="{{ s.printer2_bundles }}"></label>
   <datalist id="printers"></datalist>
   <label>Fixed kiosk address<input name="public_address" value="{{ s.public_address }}" placeholder="http://192.168.1.20:8000"></label>
   <label>SumatraPDF path<input name="sumatra_path" value="{{ s.sumatra_path }}" placeholder="C:\Program Files\SumatraPDF\SumatraPDF.exe"></label>
@@ -106,6 +117,7 @@ async function refreshLiveJobs() {
     if (!response.ok) return;
     const payload = await response.json();
     document.querySelector('#live-counters').innerHTML = payload.counters;
+    document.querySelector('#paper-warning').innerHTML = payload.paperWarning;
     document.querySelector('#active-payment-lock').innerHTML = payload.paymentLock;
     document.querySelector('#job-list').innerHTML = payload.jobs;
   } catch (error) {}

@@ -134,6 +134,13 @@ selects **Change settings**. Live job updates refresh counters, payment-lock
 status and job cards without refreshing or closing the settings panel.
 Saving settings performs one normal redirect and collapses the panel.
 
+## Paper bundle alerts
+
+The admin can set remaining paper bundles for Printer 1 and Printer 2.
+When a printer reaches 0 bundles, the live admin dashboard displays an orange
+warning: "Paper bundles finished." After replenishing paper, set the bundle
+count back to a positive value in Change settings.
+
 ## Tests
 
 ```powershell
