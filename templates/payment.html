@@ -3,13 +3,21 @@
 {% block content %}
 <h1>Pay ₹{{ job.amount }}</h1>
 <p><strong>Customer:</strong> {{ job.customer_name }}</p>
+{% if has_custom_qr %}
+<img class="qr" src="{{ url_for('payment_qr') }}" alt="Payment QR">
+{% else %}
 <img class="qr" src="{{ url_for('upi_qr', job_id=job.id) }}" alt="UPI payment QR">
+{% endif %}
 <p><a class="button" href="{{ upi }}">Open UPI app</a></p>
 <form method="post" action="{{ url_for('mark_paid', job_id=job.id) }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  <label>UPI transaction/reference number (UTR)
-    <input type="text" name="payment_utr" minlength="6" maxlength="35"
-           pattern="[A-Za-z0-9/-]+" autocomplete="off" required
+  <label>Amount paid
+    <input type="number" name="amount_paid" min="0.01" step="0.01"
+           required value="{{ job.amount }}">
+  </label>
+  <label>UPI transaction/reference number (UTR, optional)
+    <input type="text" name="payment_utr" maxlength="35"
+           pattern="[A-Za-z0-9/-]*" autocomplete="off"
            placeholder="Enter the UTR from the UPI app">
   </label>
   <button type="submit">I have paid</button>

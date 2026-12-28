@@ -19,10 +19,14 @@
 <details>
 <summary><strong>Change settings</strong></summary>
 <h2>Settings</h2>
-<form method="post" action="{{ url_for('admin_settings') }}" class="grid">
+<form method="post" action="{{ url_for('admin_settings') }}" enctype="multipart/form-data" class="grid">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <label>UPI ID<input name="upi_id" value="{{ s.upi_id }}"></label>
   <label>Payee name<input name="payee_name" value="{{ s.payee_name }}"></label>
+  <label>Constant payment QR<input type="file" name="payment_qr" accept=".jpg,.jpeg,.png,image/jpeg,image/png"></label>
+  {% if s.payment_qr_name %}
+  <div><span>Current payment QR</span><img class="settings-qr" src="{{ url_for('payment_qr') }}" alt="Current payment QR"></div>
+  {% endif %}
   <label>B&amp;W price per page<input name="bw_price" type="number" min="0" step="0.01" value="{{ '%.2f'|format(s.bw_price) }}"></label>
   <label>Colour price per page<input name="colour_price" type="number" min="0" step="0.01" value="{{ '%.2f'|format(s.colour_price) }}"></label>
   <label>Printer 1<input name="printer1" value="{{ s.printer1 }}" list="printers"></label>
@@ -66,7 +70,7 @@
       <div><span>Pages</span><strong>{{ job.pages }}</strong></div>
       <div><span>Mode</span><strong>{{ job.mode|title }}</strong></div>
       <div><span>Copies</span><strong>{{ job.copies }}</strong></div>
-      <div><span>Amount</span><strong>₹{{ job.amount }}</strong></div>
+      <div><span>Required / Paid</span><strong>₹{{ job.amount }} / ₹{{ job.amount_paid or '-' }}</strong></div>
       <div><span>UPI UTR</span><strong>{{ job.payment_utr or '-' }}</strong></div>
     </div>
     <div class="job-actions">

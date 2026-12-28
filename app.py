@@ -93,6 +93,10 @@ def init_db():
                 conn.execute(
                     "ALTER TABLE settings ADD COLUMN active_job_locked_at TEXT NOT NULL DEFAULT ''"
                 )
+            if "payment_qr_name" not in settings_columns_now:
+                conn.execute(
+                    "ALTER TABLE settings ADD COLUMN payment_qr_name TEXT NOT NULL DEFAULT ''"
+                )
 
         conn.executescript("""
         CREATE TABLE IF NOT EXISTS settings (
@@ -108,6 +112,7 @@ def init_db():
             test_mode INTEGER NOT NULL DEFAULT 1,
             admin_password_hash TEXT NOT NULL DEFAULT '',
             sumatra_path TEXT NOT NULL DEFAULT '',
+            payment_qr_name TEXT NOT NULL DEFAULT '',
             active_job_id TEXT NOT NULL DEFAULT '',
             active_job_locked_at TEXT NOT NULL DEFAULT ''
         );
@@ -129,6 +134,7 @@ def init_db():
             paid_at TEXT,
             confirmed_at TEXT,
             payment_utr TEXT NOT NULL DEFAULT '',
+            amount_paid TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL,
             expires_at TEXT NOT NULL
         );
@@ -153,6 +159,10 @@ def init_db():
         if "payment_utr" not in job_columns_now:
             conn.execute(
                 "ALTER TABLE jobs ADD COLUMN payment_utr TEXT NOT NULL DEFAULT ''"
+            )
+        if "amount_paid" not in job_columns_now:
+            conn.execute(
+                "ALTER TABLE jobs ADD COLUMN amount_paid TEXT NOT NULL DEFAULT ''"
             )
         old_settings_table = conn.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='settings_old'"
@@ -440,6 +450,18 @@ def options(job_id):
     return render_template("options.html", job=job)
 
 
+@app.route("/payment-qr")
+def payment_qr():
+    s = settings()
+    name = s["payment_qr_name"] if "payment_qr_name" in s.keys() else ""
+    if not name:
+        abort(404)
+    path = UPLOAD_DIR / name
+    if not path.exists():
+        abort(404)
+    return send_file(path)
+
+
 @app.route("/job/<job_id>/payment")
 def payment(job_id):
     with db() as conn:
@@ -455,7 +477,13 @@ def payment(job_id):
         f"&am={quote(job['amount'], safe='')}"
         f"&cu=INR&tr={quote(job_id, safe='')}"
     )
-    return render_template("payment.html", job=job, upi=upi)
+    has_custom_qr = bool(s["payment_qr_name"])
+    return render_template(
+        "payment.html",
+        job=job,
+        upi=upi,
+        has_custom_qr=has_custom_qr,
+    )
 
 
 @app.route("/job/<job_id>/heartbeat")
@@ -498,19 +526,28 @@ def mark_paid(job_id):
     if active_payment_job_id() != job_id:
         return render_template("busy.html"), 409
     payment_utr = request.form.get("payment_utr", "").strip().upper()
-    if not payment_utr or len(payment_utr) < 6 or len(payment_utr) > 35:
-        flash("Enter the UPI transaction/reference number.")
+    if payment_utr and len(payment_utr) > 35:
+        flash("The UPI transaction/reference number is too long.")
         return redirect(url_for("payment", job_id=job_id))
-    if not payment_utr.replace("-", "").replace("/", "").isalnum():
+    if payment_utr and not payment_utr.replace("-", "").replace("/", "").isalnum():
         flash("Enter a valid UPI transaction/reference number.")
+        return redirect(url_for("payment", job_id=job_id))
+    try:
+        amount_paid = Decimal(request.form.get("amount_paid", "")).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+        if amount_paid < Decimal("0.01"):
+            raise ValueError
+    except Exception:
+        flash("Enter the amount paid.")
         return redirect(url_for("payment", job_id=job_id))
     with db() as conn:
         row = conn.execute("SELECT status FROM jobs WHERE id=?", (job_id,)).fetchone()
         if row and row["status"] == "pending_payment":
             conn.execute(
                 "UPDATE jobs SET status='paid_pending_confirmation',paid_at=?,"
-                "payment_utr=? WHERE id=?",
-                (utcnow(), payment_utr, job_id),
+                "payment_utr=?,amount_paid=? WHERE id=?",
+                (utcnow(), payment_utr, str(amount_paid), job_id),
             )
     release_payment_lock(job_id)
     return redirect(url_for("status", job_id=job_id))
@@ -520,7 +557,7 @@ def mark_paid(job_id):
 def status(job_id):
     with db() as conn:
         job = conn.execute(
-            "SELECT id,customer_name,pages,mode,sides,copies,amount,payment_utr,status,created_at "
+            "SELECT id,customer_name,pages,mode,sides,copies,amount,amount_paid,payment_utr,status,created_at "
             "FROM jobs WHERE id=?",
             (job_id,),
         ).fetchone()
@@ -594,7 +631,7 @@ def admin():
             ).fetchone()
     with db() as conn:
         jobs = conn.execute(
-            "SELECT id,customer_name,pages,mode,sides,copies,amount,payment_utr,status,print_attempted,"
+            "SELECT id,customer_name,pages,mode,sides,copies,amount,amount_paid,payment_utr,status,print_attempted,"
             "created_at,paid_at,confirmed_at FROM jobs ORDER BY created_at DESC LIMIT 200"
         ).fetchall()
         job_counts = dict(conn.execute(
@@ -616,6 +653,22 @@ def admin():
 def admin_settings():
     s = settings()
     new_password = request.form.get("new_password", "").strip()
+    payment_qr_name = s["payment_qr_name"] if "payment_qr_name" in s.keys() else ""
+    payment_qr_file = request.files.get("payment_qr")
+    if payment_qr_file and payment_qr_file.filename:
+        qr_data = payment_qr_file.read(MAX_UPLOAD_BYTES + 1)
+        if len(qr_data) > MAX_UPLOAD_BYTES or not real_image(qr_data):
+            flash("Payment QR must be a real JPG or PNG file up to 20 MB.")
+            return redirect(url_for("admin"))
+        ext = "jpg" if qr_data.startswith(b"\xff\xd8\xff") else "png"
+        if ext == "png" and not qr_data.startswith(b"\x89PNG\r\n\x1a\n"):
+            flash("Payment QR must be a real JPG or PNG file.")
+            return redirect(url_for("admin"))
+        new_qr_name = secrets.token_hex(16) + "." + ext
+        (UPLOAD_DIR / new_qr_name).write_bytes(qr_data)
+        if payment_qr_name:
+            (UPLOAD_DIR / payment_qr_name).unlink(missing_ok=True)
+        payment_qr_name = new_qr_name
     fields = {
         "upi_id": request.form.get("upi_id", "").strip(),
         "payee_name": request.form.get("payee_name", "").strip(),
@@ -646,12 +699,12 @@ def admin_settings():
         conn.execute(
             """UPDATE settings SET upi_id=?,payee_name=?,bw_price=?,colour_price=?,
                printer1=?,printer2=?,public_address=?,paused=?,test_mode=?,
-               sumatra_path=?,admin_password_hash=? WHERE id=1""",
+               sumatra_path=?,payment_qr_name=?,admin_password_hash=? WHERE id=1""",
             (
                 fields["upi_id"], fields["payee_name"], fields["bw_price"],
                 fields["colour_price"], fields["printer1"], fields["printer2"],
                 fields["public_address"], fields["paused"], fields["test_mode"],
-                fields["sumatra_path"], password_hash,
+                fields["sumatra_path"], payment_qr_name, password_hash,
             ),
         )
     flash("Settings saved.")

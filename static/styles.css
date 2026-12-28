@@ -47,6 +47,7 @@ button.secondary { background: #475467; }
 .empty-state { text-align: center; color: #667085; padding: 24px; }
 details { border: 1px solid #dbe3ef; border-radius: 10px; padding: 0 12px 12px; margin: 12px 0; }
 details[open] { padding-top: 8px; }
+.settings-qr { width: 180px; max-width: 100%; height: auto; border-radius: 8px; border: 1px solid #dbe3ef; }
 @media (max-width: 760px) {
   .live-counters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .job-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }

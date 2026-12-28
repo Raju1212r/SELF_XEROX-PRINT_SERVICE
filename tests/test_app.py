@@ -83,7 +83,7 @@ def test_customer_flow_and_payment_never_auto_prints(client):
         {"mode": "colour", "sides": "two", "copies": "2"},
     )
     assert response.status_code == 302
-    post_csrf(client, f"/job/{job_id}/paid", {"payment_utr": "123456789012"})
+    post_csrf(client, f"/job/{job_id}/paid", {"payment_utr": "123456789012", "amount_paid": "2.00"})
 
     with sqlite3.connect(kiosk_app.DB_PATH) as conn:
         conn.row_factory = sqlite3.Row
@@ -120,7 +120,7 @@ def test_confirm_prints_once_to_test_folder(client):
         f"/job/{job_id}/options",
         {"mode": "bw", "sides": "one", "copies": "1"},
     )
-    post_csrf(client, f"/job/{job_id}/paid", {"payment_utr": "123456789012"})
+    post_csrf(client, f"/job/{job_id}/paid", {"payment_utr": "123456789012", "amount_paid": "1.00"})
 
     response = post_csrf(
         client,
@@ -255,14 +255,14 @@ def test_mark_paid_releases_payment_lock(client):
         f"/job/{job_id}/options",
         {"mode": "bw", "sides": "one", "copies": "1"},
     )
-    post_csrf(client, f"/job/{job_id}/paid", {"payment_utr": "123456789012"})
+    post_csrf(client, f"/job/{job_id}/paid", {"amount_paid": "1.00"})
     assert kiosk_app.active_payment_job_id() == ""
     with sqlite3.connect(kiosk_app.DB_PATH) as conn:
-        utr = conn.execute(
-            "SELECT payment_utr FROM jobs WHERE id=?",
+        result = conn.execute(
+            "SELECT payment_utr,amount_paid FROM jobs WHERE id=?",
             (job_id,),
-        ).fetchone()[0]
-    assert utr == "123456789012"
+        ).fetchone()
+    assert result == ("", "1.00")
 
 
 def test_real_mode_saves_softcopy_when_printer_is_unavailable(client):
@@ -285,7 +285,7 @@ def test_real_mode_saves_softcopy_when_printer_is_unavailable(client):
         f"/job/{job_id}/options",
         {"mode": "bw", "sides": "one", "copies": "1"},
     )
-    post_csrf(client, f"/job/{job_id}/paid", {"payment_utr": "123456789012"})
+    post_csrf(client, f"/job/{job_id}/paid", {"payment_utr": "123456789012", "amount_paid": "1.00"})
     with kiosk_app.db() as conn:
         conn.execute("UPDATE settings SET test_mode=0,printer1='Missing Printer' WHERE id=1")
         conn.execute(
