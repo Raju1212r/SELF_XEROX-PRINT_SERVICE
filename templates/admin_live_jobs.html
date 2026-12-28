@@ -1,0 +1,33 @@
+{% for job in jobs %}
+<article class="job-card">
+  <div class="job-card-header">
+    <div><span class="job-label">Job</span><strong class="job-id">{{ job.id }}</strong></div>
+    <span class="job-status status-{{ job.status }}">{{ job.status|replace('_',' ')|title }}</span>
+  </div>
+  <div class="job-details">
+    <div><span>Customer</span><strong>{{ job.customer_name or '-' }}</strong></div>
+    <div><span>Pages</span><strong>{{ job.pages }}</strong></div>
+    <div><span>Mode</span><strong>{{ job.mode|title }}</strong></div>
+    <div><span>Copies</span><strong>{{ job.copies }}</strong></div>
+    <div><span>Required / Paid</span><strong>₹{{ job.amount }} / ₹{{ job.amount_paid or '-' }}</strong></div>
+    <div><span>UPI UTR</span><strong>{{ job.payment_utr or '-' }}</strong></div>
+  </div>
+  <div class="job-actions">
+    {% if job.status == 'paid_pending_confirmation' %}
+    <form method="post" action="{{ url_for('admin_job_action', job_id=job.id, action='confirm') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button>Confirm</button>
+    </form>
+    {% endif %}
+    {% if job.status in ('paid_pending_confirmation','refund_required','printing','failed') %}
+    <form method="post" action="{{ url_for('admin_job_action', job_id=job.id, action='reject') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="danger">Reject/refund</button>
+    </form>
+    {% endif %}
+    {% if job.status == 'failed' %}
+    <form method="post" action="{{ url_for('admin_job_action', job_id=job.id, action='retry') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="secondary">Retry</button>
+    </form>
+    {% endif %}
+  </div>
+</article>
+{% else %}<p class="empty-state">No jobs yet.</p>{% endfor %}

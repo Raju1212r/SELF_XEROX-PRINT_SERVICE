@@ -648,6 +648,46 @@ def admin():
     )
 
 
+@app.route("/admin/live")
+@admin_required
+def admin_live():
+    s = settings()
+    active_job = s["active_job_id"]
+    active_job_details = None
+    if active_job:
+        with db() as conn:
+            active_job_details = conn.execute(
+                "SELECT id,customer_name,status,amount FROM jobs WHERE id=?",
+                (active_job,),
+            ).fetchone()
+    with db() as conn:
+        jobs = conn.execute(
+            "SELECT id,customer_name,pages,mode,sides,copies,amount,amount_paid,"
+            "payment_utr,status FROM jobs ORDER BY created_at DESC LIMIT 200"
+        ).fetchall()
+        job_counts = dict(conn.execute(
+            "SELECT status,COUNT(*) FROM jobs GROUP BY status"
+        ).fetchall())
+
+    counters = (
+        f'<div><strong>{job_counts.get("paid_pending_confirmation", 0)}</strong><br>'
+        'Awaiting confirmation</div>'
+        f'<div><strong>{job_counts.get("queued", 0) + job_counts.get("printing", 0)}</strong><br>'
+        'Printing</div>'
+        f'<div><strong>{job_counts.get("completed", 0)}</strong><br>Completed</div>'
+        f'<div><strong>{job_counts.get("failed", 0)}</strong><br>Needs attention</div>'
+    )
+    return jsonify(
+        counters=counters,
+        paymentLock=render_template(
+            "admin_live_status.html",
+            active_job=active_job,
+            active_job_details=active_job_details,
+        ),
+        jobs=render_template("admin_live_jobs.html", jobs=jobs),
+    )
+
+
 @app.route("/admin/settings", methods=["POST"])
 @admin_required
 def admin_settings():

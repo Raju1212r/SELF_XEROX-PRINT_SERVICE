@@ -2,14 +2,13 @@
 {% block title %}Kiosk administration{% endblock %}
 {% block content %}
 <div class="admin-page">
-<meta http-equiv="refresh" content="5">
 <h1>Admin - Live Jobs</h1>
 <form method="post" action="{{ url_for('admin_logout') }}" class="logout">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <button type="submit">Log out</button>
 </form>
 
-<div class="grid live-counters">
+<div class="grid live-counters" id="live-counters">
   <div><strong>{{ job_counts.get('paid_pending_confirmation', 0) }}</strong><br>Awaiting confirmation</div>
   <div><strong>{{ job_counts.get('queued', 0) + job_counts.get('printing', 0) }}</strong><br>Printing</div>
   <div><strong>{{ job_counts.get('completed', 0) }}</strong><br>Completed</div>
@@ -42,6 +41,7 @@
 <p><a href="{{ url_for('printable_poster') }}" target="_blank">Open printable poster</a></p>
 </details>
 
+<div id="active-payment-lock">
 {% if active_job %}
 <h2>Active payment lock</h2>
 <p>
@@ -56,9 +56,10 @@
 {% else %}
 <p><strong>Payment lock:</strong> Available for the next customer.</p>
 {% endif %}
+</div>
 
 <h2>Jobs</h2>
-<div class="job-list">
+<div class="job-list" id="job-list">
   {% for job in jobs %}
   <article class="job-card">
     <div class="job-card-header">
@@ -98,6 +99,18 @@ fetch('{{ url_for("admin_printers") }}').then(r => r.json()).then(d => {
   const list=document.querySelector('#printers');
   d.printers.forEach(name => list.append(new Option(name,name)));
 });
+
+async function refreshLiveJobs() {
+  try {
+    const response = await fetch('{{ url_for("admin_live") }}', {cache: 'no-store'});
+    if (!response.ok) return;
+    const payload = await response.json();
+    document.querySelector('#live-counters').innerHTML = payload.counters;
+    document.querySelector('#active-payment-lock').innerHTML = payload.paymentLock;
+    document.querySelector('#job-list').innerHTML = payload.jobs;
+  } catch (error) {}
+}
+setInterval(refreshLiveJobs, 5000);
 </script>
 </div>
 {% endblock %}

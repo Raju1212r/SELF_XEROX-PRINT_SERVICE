@@ -265,6 +265,17 @@ def test_mark_paid_releases_payment_lock(client):
     assert result == ("", "1.00")
 
 
+def test_admin_live_endpoint_updates_without_full_page(client):
+    with client.session_transaction() as session:
+        session["admin"] = True
+        session["csrf_token"] = "test-token"
+    response = client.get("/admin/live")
+    assert response.status_code == 200
+    payload = response.get_json()
+    assert "Awaiting confirmation" in payload["counters"]
+    assert "Payment lock" in payload["paymentLock"]
+
+
 def test_real_mode_saves_softcopy_when_printer_is_unavailable(client):
     client.get("/")
     with client.session_transaction() as session:

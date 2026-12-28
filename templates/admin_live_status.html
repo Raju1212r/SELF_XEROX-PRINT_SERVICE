@@ -1,0 +1,9 @@
+{% if active_job %}
+<h2>Active payment lock</h2>
+<p>Job <strong>{{ active_job }}</strong>{% if active_job_details %} - {{ active_job_details.customer_name or 'Unknown customer' }}{% endif %} is using the UPI step.</p>
+<form method="post" action="{{ url_for('release_active_payment_lock') }}" class="inline">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit">Release lock</button>
+</form>
+{% else %}
+<p><strong>Payment lock:</strong> Available for the next customer.</p>
+{% endif %}

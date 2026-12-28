@@ -127,6 +127,13 @@ Reject/refund in the live dashboard.
 The UTR improves manual verification but does not prove payment automatically.
 A regulated payment gateway is required for automatic real-time confirmation.
 
+## Admin settings behavior
+
+The settings panel is collapsed by default and opens only when the admin
+selects **Change settings**. Live job updates refresh counters, payment-lock
+status and job cards without refreshing or closing the settings panel.
+Saving settings performs one normal redirect and collapses the panel.
+
 ## Tests
 
 ```powershell
