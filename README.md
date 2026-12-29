@@ -130,6 +130,10 @@ The admin verifies the incoming UPI transaction in the UPI app and enters:
 The admin presses Confirm or Reject/refund in the live dashboard. Customers
 do not enter or choose any payment details.
 
+Confirmation is blocked unless the verified amount exactly matches the required
+amount, payer name and payment time are entered, and an optional UTR has not
+already been used by another job.
+
 ## Admin settings behavior
 
 The settings panel is collapsed by default and opens only when the admin

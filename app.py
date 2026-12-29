@@ -864,6 +864,14 @@ def admin_job_action(job_id, action):
             except Exception:
                 flash("Enter the amount verified in the UPI app.")
                 return redirect(url_for("admin"))
+            required_amount = Decimal(job["amount"]).quantize(Decimal("0.01"))
+            if amount_paid != required_amount:
+                flash(
+                    f"Amount mismatch. Required ₹{required_amount:.2f}; "
+                    f"verified ₹{amount_paid:.2f}. "
+                    "Printing is not allowed."
+                )
+                return redirect(url_for("admin"))
             if not payer_name:
                 flash("Enter the payer name shown in the UPI app.")
                 return redirect(url_for("admin"))
@@ -873,6 +881,19 @@ def admin_job_action(job_id, action):
             if payment_utr and len(payment_utr) > 35:
                 flash("The UPI reference is too long.")
                 return redirect(url_for("admin"))
+            try:
+                datetime.strptime(payment_time, "%Y-%m-%dT%H:%M")
+            except ValueError:
+                flash("Enter a valid payment date and time.")
+                return redirect(url_for("admin"))
+            if payment_utr:
+                duplicate = conn.execute(
+                    "SELECT id FROM jobs WHERE payment_utr=? AND id<>?",
+                    (payment_utr, job_id),
+                ).fetchone()
+                if duplicate:
+                    flash("This UPI UTR/reference was already used by another job.")
+                    return redirect(url_for("admin"))
             conn.execute(
                 "UPDATE jobs SET status='queued',confirmed_at=?,amount_paid=?,"
                 "payer_name=?,payment_time=?,payment_utr=? WHERE id=?",

@@ -337,6 +337,46 @@ def test_admin_verifies_payment_before_confirm(client):
     assert row == ("queued", "1.00", "Verified Payer", "2026-12-29T18:30", "UTR123456")
 
 
+def test_admin_cannot_confirm_wrong_payment_amount(client):
+    with client.session_transaction() as session:
+        session["admin"] = True
+        session["csrf_token"] = "test-token"
+    client.post(
+        "/upload",
+        data={
+            "documents": (io.BytesIO(valid_pdf()), "document.pdf"),
+            "csrf_token": "test-token",
+            "customer_name": "Mismatch Customer",
+        },
+        content_type="multipart/form-data",
+    )
+    with client.session_transaction() as session:
+        job_id = session["job_id"]
+    post_csrf(
+        client,
+        f"/job/{job_id}/options",
+        {"mode": "bw", "sides": "one", "copies": "1"},
+    )
+    post_csrf(client, f"/job/{job_id}/paid")
+    response = post_csrf(
+        client,
+        f"/admin/job/{job_id}/confirm",
+        {
+            "amount_paid": "0.50",
+            "payer_name": "Wrong Payer",
+            "payment_time": "2026-12-29T18:30",
+            "payment_utr": "UTR999999",
+        },
+    )
+    assert response.status_code == 302
+    with sqlite3.connect(kiosk_app.DB_PATH) as conn:
+        status = conn.execute(
+            "SELECT status FROM jobs WHERE id=?",
+            (job_id,),
+        ).fetchone()[0]
+    assert status == "paid_pending_confirmation"
+
+
 def test_real_mode_saves_softcopy_when_printer_is_unavailable(client):
     client.get("/")
     with client.session_transaction() as session:
