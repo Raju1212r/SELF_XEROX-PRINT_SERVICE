@@ -36,6 +36,9 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="secondary">Retry</button>
     </form>
     {% endif %}
+    <form method="post" action="{{ url_for('delete_job_data', job_id=job.id) }}" onsubmit="return confirm('Delete this job and all its uploaded and soft-copy files?');">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="danger">Delete data</button>
+    </form>
   </div>
 </article>
 {% else %}<p class="empty-state">No jobs yet.</p>{% endfor %}

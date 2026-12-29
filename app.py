@@ -816,6 +816,46 @@ def admin_settings():
     return redirect(url_for("admin"))
 
 
+@app.route("/admin/job/<job_id>/delete", methods=["POST"])
+@admin_required
+def delete_job_data(job_id):
+    with db() as conn:
+        job = conn.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+        if not job:
+            abort(404)
+        document_rows = conn.execute(
+            "SELECT stored_name FROM job_documents WHERE job_id=?",
+            (job_id,),
+        ).fetchall()
+        conn.execute("DELETE FROM job_documents WHERE job_id=?", (job_id,))
+        conn.execute("DELETE FROM jobs WHERE id=?", (job_id,))
+
+    names = [row["stored_name"] for row in document_rows]
+    if job["stored_name"] not in names:
+        names.append(job["stored_name"])
+    for name in names:
+        try:
+            (UPLOAD_DIR / name).unlink(missing_ok=True)
+        except OSError:
+            pass
+
+    for folder_name in ("Printer 1", "Printer 2"):
+        folder = TEST_OUTPUT_ROOT / folder_name
+        if folder.exists():
+            for output in folder.glob(f"{job_id}-*"):
+                try:
+                    output.unlink(missing_ok=True)
+                except OSError:
+                    pass
+            for output in folder.glob(f"{job_id}.*"):
+                try:
+                    output.unlink(missing_ok=True)
+                except OSError:
+                    pass
+    release_payment_lock(job_id)
+    return redirect(url_for("admin"))
+
+
 @app.route("/admin/payment-lock/release", methods=["POST"])
 @admin_required
 def release_active_payment_lock():

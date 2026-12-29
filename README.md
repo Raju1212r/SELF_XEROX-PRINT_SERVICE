@@ -159,3 +159,10 @@ py -3.13 -m pytest -q
 Customer files are streamed directly to temporary storage instead of being held
 fully in server memory. The upload page shows selected file count and transfer
 progress. Up to 10 files can be submitted in one job, with 20 MB allowed per file.
+
+## Delete job data
+
+Each live admin job card includes a **Delete data** button. After confirmation,
+it removes the job record, uploaded private documents, job-document records,
+and matching Printer 1/Printer 2 soft-copy files. This action is immediate and
+does not wait for the 12-hour cleanup cycle.
