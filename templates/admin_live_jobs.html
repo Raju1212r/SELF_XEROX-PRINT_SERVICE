@@ -10,12 +10,20 @@
     <div><span>Mode</span><strong>{{ job.mode|title }}</strong></div>
     <div><span>Copies</span><strong>{{ job.copies }}</strong></div>
     <div><span>Required / Paid</span><strong>₹{{ job.amount }} / ₹{{ job.amount_paid or '-' }}</strong></div>
+    {% if job.payer_name %}<div><span>Payer</span><strong>{{ job.payer_name }}</strong></div>{% endif %}
+    {% if job.payment_time %}<div><span>Paid at</span><strong>{{ job.payment_time }}</strong></div>{% endif %}
     <div><span>UPI UTR</span><strong>{{ job.payment_utr or '-' }}</strong></div>
   </div>
   <div class="job-actions">
     {% if job.status == 'paid_pending_confirmation' %}
     <form method="post" action="{{ url_for('admin_job_action', job_id=job.id, action='confirm') }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button>Confirm</button>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Required amount<input type="text" value="₹{{ job.amount }}" readonly></label>
+      <label>Amount paid<input type="number" name="amount_paid" min="0.01" step="0.01" required></label>
+      <label>Payer name<input type="text" name="payer_name" maxlength="100" required></label>
+      <label>Payment date and time<input type="datetime-local" name="payment_time" required></label>
+      <label>UPI UTR (optional)<input type="text" name="payment_utr" maxlength="35"></label>
+      <button>Confirm</button>
     </form>
     {% endif %}
     {% if job.status in ('paid_pending_confirmation','refund_required','printing','failed') %}

@@ -83,7 +83,7 @@ def test_customer_flow_and_payment_never_auto_prints(client):
         {"mode": "colour", "sides": "two", "copies": "2"},
     )
     assert response.status_code == 302
-    post_csrf(client, f"/job/{job_id}/paid", {"payment_utr": "123456789012", "amount_paid": "2.00"})
+    post_csrf(client, f"/job/{job_id}/paid")
 
     with sqlite3.connect(kiosk_app.DB_PATH) as conn:
         conn.row_factory = sqlite3.Row
@@ -120,11 +120,17 @@ def test_confirm_prints_once_to_test_folder(client):
         f"/job/{job_id}/options",
         {"mode": "bw", "sides": "one", "copies": "1"},
     )
-    post_csrf(client, f"/job/{job_id}/paid", {"payment_utr": "123456789012", "amount_paid": "1.00"})
+    post_csrf(client, f"/job/{job_id}/paid")
 
     response = post_csrf(
         client,
         f"/admin/job/{job_id}/confirm",
+        {
+            "amount_paid": "1.00",
+            "payer_name": "Verified Payer",
+            "payment_time": "2026-12-29T18:30",
+            "payment_utr": "UTR123456",
+        },
     )
     assert response.status_code == 302
     kiosk_app.process_job(job_id)
@@ -204,7 +210,7 @@ def test_only_one_user_can_enter_payment_step(client):
     assert response.status_code == 409
 
 
-def test_payment_requires_utr(client):
+def test_customer_paid_button_does_not_require_payment_details(client):
     client.get("/")
     with client.session_transaction() as session:
         csrf = session["csrf_token"]
@@ -224,15 +230,15 @@ def test_payment_requires_utr(client):
         f"/job/{job_id}/options",
         {"mode": "bw", "sides": "one", "copies": "1"},
     )
-    response = post_csrf(client, f"/job/{job_id}/paid", {})
+    response = post_csrf(client, f"/job/{job_id}/paid")
     assert response.status_code == 302
     with sqlite3.connect(kiosk_app.DB_PATH) as conn:
         status = conn.execute(
-            "SELECT status,payment_utr FROM jobs WHERE id=?",
+            "SELECT status,payment_utr,amount_paid,payer_name,payment_time FROM jobs WHERE id=?",
             (job_id,),
         ).fetchone()
-    assert status[0] == "pending_payment"
-    assert status[1] == ""
+    assert status[0] == "paid_pending_confirmation"
+    assert status[1:] == ("", "", "", "")
 
 
 def test_mark_paid_releases_payment_lock(client):
@@ -255,14 +261,14 @@ def test_mark_paid_releases_payment_lock(client):
         f"/job/{job_id}/options",
         {"mode": "bw", "sides": "one", "copies": "1"},
     )
-    post_csrf(client, f"/job/{job_id}/paid", {"amount_paid": "1.00"})
+    post_csrf(client, f"/job/{job_id}/paid")
     assert kiosk_app.active_payment_job_id() == ""
     with sqlite3.connect(kiosk_app.DB_PATH) as conn:
         result = conn.execute(
-            "SELECT payment_utr,amount_paid FROM jobs WHERE id=?",
+            "SELECT payment_utr,amount_paid,payer_name,payment_time FROM jobs WHERE id=?",
             (job_id,),
         ).fetchone()
-    assert result == ("", "1.00")
+    assert result == ("", "", "", "")
 
 
 def test_admin_live_endpoint_updates_without_full_page(client):
@@ -290,6 +296,47 @@ def test_printer_bundle_warning_is_orange_live_data(client):
     assert "Paper bundles finished" in payload["paperWarning"]
 
 
+def test_admin_verifies_payment_before_confirm(client):
+    with client.session_transaction() as session:
+        session["admin"] = True
+        session["csrf_token"] = "test-token"
+    client.post(
+        "/upload",
+        data={
+            "documents": (io.BytesIO(valid_pdf()), "document.pdf"),
+            "csrf_token": "test-token",
+            "customer_name": "Admin Verify Customer",
+        },
+        content_type="multipart/form-data",
+    )
+    with client.session_transaction() as session:
+        job_id = session["job_id"]
+    post_csrf(
+        client,
+        f"/job/{job_id}/options",
+        {"mode": "bw", "sides": "one", "copies": "1"},
+    )
+    post_csrf(client, f"/job/{job_id}/paid")
+    response = post_csrf(
+        client,
+        f"/admin/job/{job_id}/confirm",
+        {
+            "amount_paid": "1.00",
+            "payer_name": "Verified Payer",
+            "payment_time": "2026-12-29T18:30",
+            "payment_utr": "UTR123456",
+        },
+    )
+    assert response.status_code == 302
+    with sqlite3.connect(kiosk_app.DB_PATH) as conn:
+        row = conn.execute(
+            "SELECT status,amount_paid,payer_name,payment_time,payment_utr "
+            "FROM jobs WHERE id=?",
+            (job_id,),
+        ).fetchone()
+    assert row == ("queued", "1.00", "Verified Payer", "2026-12-29T18:30", "UTR123456")
+
+
 def test_real_mode_saves_softcopy_when_printer_is_unavailable(client):
     client.get("/")
     with client.session_transaction() as session:
@@ -310,7 +357,7 @@ def test_real_mode_saves_softcopy_when_printer_is_unavailable(client):
         f"/job/{job_id}/options",
         {"mode": "bw", "sides": "one", "copies": "1"},
     )
-    post_csrf(client, f"/job/{job_id}/paid", {"payment_utr": "123456789012", "amount_paid": "1.00"})
+    post_csrf(client, f"/job/{job_id}/paid")
     with kiosk_app.db() as conn:
         conn.execute("UPDATE settings SET test_mode=0,printer1='Missing Printer' WHERE id=1")
         conn.execute(

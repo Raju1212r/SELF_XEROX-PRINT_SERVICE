@@ -118,14 +118,17 @@ after 5 minutes if the customer's internet is lost before payment. Tapping
 ## Free manual payment confirmation
 
 This setup uses a constant QR uploaded in admin settings and has no
-payment-gateway fees. After paying, the customer enters the amount paid.
-The UPI transaction/reference number (UTR) is optional.
-The admin compares the required amount with the amount entered by the user,
-and may also match the UTR in the UPI app, then presses Confirm or
-Reject/refund in the live dashboard.
+payment-gateway fees. The customer only taps **I have paid**.
+The admin verifies the incoming UPI transaction in the UPI app and enters:
 
-The UTR improves manual verification but does not prove payment automatically.
-A regulated payment gateway is required for automatic real-time confirmation.
+- Required amount (shown for comparison)
+- Amount paid
+- Payer name
+- Payment date and time
+- UTR/reference number, if available
+
+The admin presses Confirm or Reject/refund in the live dashboard. Customers
+do not enter or choose any payment details.
 
 ## Admin settings behavior
 

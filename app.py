@@ -147,6 +147,8 @@ def init_db():
             confirmed_at TEXT,
             payment_utr TEXT NOT NULL DEFAULT '',
             amount_paid TEXT NOT NULL DEFAULT '',
+            payer_name TEXT NOT NULL DEFAULT '',
+            payment_time TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL,
             expires_at TEXT NOT NULL
         );
@@ -175,6 +177,14 @@ def init_db():
         if "amount_paid" not in job_columns_now:
             conn.execute(
                 "ALTER TABLE jobs ADD COLUMN amount_paid TEXT NOT NULL DEFAULT ''"
+            )
+        if "payer_name" not in job_columns_now:
+            conn.execute(
+                "ALTER TABLE jobs ADD COLUMN payer_name TEXT NOT NULL DEFAULT ''"
+            )
+        if "payment_time" not in job_columns_now:
+            conn.execute(
+                "ALTER TABLE jobs ADD COLUMN payment_time TEXT NOT NULL DEFAULT ''"
             )
         old_settings_table = conn.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='settings_old'"
@@ -578,29 +588,13 @@ def upi_qr(job_id):
 def mark_paid(job_id):
     if active_payment_job_id() != job_id:
         return render_template("busy.html"), 409
-    payment_utr = request.form.get("payment_utr", "").strip().upper()
-    if payment_utr and len(payment_utr) > 35:
-        flash("The UPI transaction/reference number is too long.")
-        return redirect(url_for("payment", job_id=job_id))
-    if payment_utr and not payment_utr.replace("-", "").replace("/", "").isalnum():
-        flash("Enter a valid UPI transaction/reference number.")
-        return redirect(url_for("payment", job_id=job_id))
-    try:
-        amount_paid = Decimal(request.form.get("amount_paid", "")).quantize(
-            Decimal("0.01"), rounding=ROUND_HALF_UP
-        )
-        if amount_paid < Decimal("0.01"):
-            raise ValueError
-    except Exception:
-        flash("Enter the amount paid.")
-        return redirect(url_for("payment", job_id=job_id))
     with db() as conn:
         row = conn.execute("SELECT status FROM jobs WHERE id=?", (job_id,)).fetchone()
         if row and row["status"] == "pending_payment":
             conn.execute(
-                "UPDATE jobs SET status='paid_pending_confirmation',paid_at=?,"
-                "payment_utr=?,amount_paid=? WHERE id=?",
-                (utcnow(), payment_utr, str(amount_paid), job_id),
+                "UPDATE jobs SET status='paid_pending_confirmation',paid_at=? "
+                "WHERE id=?",
+                (utcnow(), job_id),
             )
     release_payment_lock(job_id)
     return redirect(url_for("status", job_id=job_id))
@@ -684,7 +678,7 @@ def admin():
             ).fetchone()
     with db() as conn:
         jobs = conn.execute(
-            "SELECT id,customer_name,pages,mode,sides,copies,amount,amount_paid,payment_utr,status,print_attempted,"
+            "SELECT id,customer_name,pages,mode,sides,copies,amount,amount_paid,payer_name,payment_time,payment_utr,status,print_attempted,"
             "created_at,paid_at,confirmed_at FROM jobs ORDER BY created_at DESC LIMIT 200"
         ).fetchall()
         job_counts = dict(conn.execute(
@@ -716,7 +710,7 @@ def admin_live():
     with db() as conn:
         jobs = conn.execute(
             "SELECT id,customer_name,pages,mode,sides,copies,amount,amount_paid,"
-            "payment_utr,status FROM jobs ORDER BY created_at DESC LIMIT 200"
+            "payer_name,payment_time,payment_utr,status FROM jobs ORDER BY created_at DESC LIMIT 200"
         ).fetchall()
         job_counts = dict(conn.execute(
             "SELECT status,COUNT(*) FROM jobs GROUP BY status"
@@ -857,9 +851,39 @@ def admin_job_action(job_id, action):
         if not job:
             abort(404)
         if action == "confirm" and job["status"] == "paid_pending_confirmation":
+            amount_paid_text = request.form.get("amount_paid", "").strip()
+            payer_name = request.form.get("payer_name", "").strip()
+            payment_time = request.form.get("payment_time", "").strip()
+            payment_utr = request.form.get("payment_utr", "").strip().upper()
+            try:
+                amount_paid = Decimal(amount_paid_text).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP
+                )
+                if amount_paid < Decimal("0.01"):
+                    raise ValueError
+            except Exception:
+                flash("Enter the amount verified in the UPI app.")
+                return redirect(url_for("admin"))
+            if not payer_name:
+                flash("Enter the payer name shown in the UPI app.")
+                return redirect(url_for("admin"))
+            if not payment_time:
+                flash("Enter the payment date and time.")
+                return redirect(url_for("admin"))
+            if payment_utr and len(payment_utr) > 35:
+                flash("The UPI reference is too long.")
+                return redirect(url_for("admin"))
             conn.execute(
-                "UPDATE jobs SET status='queued',confirmed_at=? WHERE id=?",
-                (utcnow(), job_id),
+                "UPDATE jobs SET status='queued',confirmed_at=?,amount_paid=?,"
+                "payer_name=?,payment_time=?,payment_utr=? WHERE id=?",
+                (
+                    utcnow(),
+                    str(amount_paid),
+                    payer_name,
+                    payment_time,
+                    payment_utr,
+                    job_id,
+                ),
             )
             conn.execute(
                 "UPDATE settings SET active_job_id='',active_job_locked_at='' "

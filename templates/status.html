@@ -4,12 +4,6 @@
 <h1>Job {{ job.id }}</h1>
 <p><strong>Customer:</strong> {{ job.customer_name }}</p>
 <p><strong>Required amount:</strong> ₹{{ job.amount }}</p>
-{% if job.amount_paid %}
-<p><strong>Amount entered as paid:</strong> ₹{{ job.amount_paid }}</p>
-{% endif %}
-{% if job.payment_utr %}
-<p><strong>UPI UTR:</strong> {{ job.payment_utr }}</p>
-{% endif %}
 {% if job.status == 'paid_pending_confirmation' %}
 <p class="status">Payment received - awaiting shop confirmation</p>
 <p>Please keep this job number. Your document is not printed yet.</p>
