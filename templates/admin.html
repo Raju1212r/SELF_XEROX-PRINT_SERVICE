@@ -59,9 +59,8 @@
           <span class="live-indicator"><span></span> Live updates</span>
         </div>
         <div class="keyboard-hint" aria-label="Keyboard shortcuts">
-          <span><kbd>Alt+C</kbd> Confirm</span>
-          <span><kbd>Alt+R</kbd> Reject</span>
-          <span><kbd>Alt+P</kbd> Reprint</span>
+          <span><kbd>Alt+Enter</kbd> Confirm / Reprint</span>
+          <span><kbd>Alt+Esc</kbd> Reject</span>
           <span><kbd>↑</kbd><kbd>↓</kbd> Select job</span>
         </div>
 
@@ -377,6 +376,12 @@ function submitSelectedJobAction(action) {
   if (!card) return;
 
   if (action === 'confirm') {
+    const status=card.dataset.jobStatus || '';
+    if (status === 'rejected' || status === 'expired') {
+      const reprintForm=card.querySelector('form[action*="/reprint"]');
+      if (reprintForm) reprintForm.requestSubmit();
+      return;
+    }
     const form=card.querySelector('form[action*="/confirm"]');
     if (form) form.requestSubmit();
   } else if (action === 'reject') {
@@ -409,12 +414,11 @@ document.addEventListener('keydown', event => {
     event.preventDefault(); showAdminView('delete');
   } else if (event.ctrlKey && event.key.toLowerCase() === 'q') {
     event.preventDefault(); showAdminView('logout');
-  } else if (event.altKey && event.key.toLowerCase() === 'c') {
-    event.preventDefault(); submitSelectedJobAction('confirm');
-  } else if (event.altKey && event.key.toLowerCase() === 'r') {
+  } else if (event.altKey && event.key === 'Enter') {
+    event.preventDefault();
+    submitSelectedJobAction('confirm');
+  } else if (event.altKey && event.key === 'Escape') {
     event.preventDefault(); submitSelectedJobAction('reject');
-  } else if (event.altKey && event.key.toLowerCase() === 'p') {
-    event.preventDefault(); submitSelectedJobAction('reprint');
   } else if (event.key === 'ArrowDown') {
     event.preventDefault(); selectAdjacentJob(1);
   } else if (event.key === 'ArrowUp') {
