@@ -160,7 +160,7 @@
               <label>UPI ID<input name="upi_id" value="{{ s.upi_id }}"></label>
               <label>Payee name<input name="payee_name" value="{{ s.payee_name }}"></label>
               <label>Constant payment QR<input type="file" name="payment_qr" accept=".jpg,.jpeg,.png,image/jpeg,image/png"></label>
-              {% if s.payment_qr_name %}
+              {% if has_custom_qr %}
               <div class="current-qr"><span>Current payment QR</span><img class="settings-qr" src="{{ url_for('payment_qr') }}" alt="Current payment QR"></div>
               {% endif %}
               <label>B&amp;W price per page<input name="bw_price" type="number" min="0" step="0.01" value="{{ '%.2f'|format(s.bw_price) }}"></label>

@@ -532,6 +532,12 @@ def payment_qr():
     return send_file(path)
 
 
+def custom_payment_qr_available():
+    s = settings()
+    name = s["payment_qr_name"] if "payment_qr_name" in s.keys() else ""
+    return bool(name and (UPLOAD_DIR / name).is_file())
+
+
 @app.route("/job/<job_id>/payment")
 def payment(job_id):
     with db() as conn:
@@ -547,7 +553,7 @@ def payment(job_id):
         s["upi_id"],
         s["payee_name"],
     )
-    has_custom_qr = bool(s["payment_qr_name"])
+    has_custom_qr = custom_payment_qr_available()
     return render_template(
         "payment.html",
         job=job,
@@ -701,6 +707,7 @@ def admin():
         active_job_details=active_job_details,
         lock_timeout_minutes=PAYMENT_LOCK_TIMEOUT_SECONDS // 60,
         job_counts=job_counts,
+        has_custom_qr=custom_payment_qr_available(),
     )
 
 
@@ -751,6 +758,8 @@ def admin_settings():
     s = settings()
     new_password = request.form.get("new_password", "").strip()
     payment_qr_name = s["payment_qr_name"] if "payment_qr_name" in s.keys() else ""
+    if payment_qr_name and not (UPLOAD_DIR / payment_qr_name).is_file():
+        payment_qr_name = ""
     payment_qr_file = request.files.get("payment_qr")
     if payment_qr_file and payment_qr_file.filename:
         qr_data = payment_qr_file.read(MAX_UPLOAD_BYTES + 1)

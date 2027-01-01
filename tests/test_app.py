@@ -96,6 +96,36 @@ def test_customer_flow_and_payment_never_auto_prints(client):
     assert b"Test Customer" in status_response.data
 
 
+def test_missing_custom_qr_falls_back_to_generated_upi_qr(client):
+    with kiosk_app.db() as conn:
+        conn.execute(
+            "UPDATE settings SET upi_id='merchant@upi',payee_name='Test Shop',payment_qr_name='missing-qr.png' WHERE id=1"
+        )
+    client.get("/")
+    with client.session_transaction() as session:
+        csrf = session["csrf_token"]
+    client.post(
+        "/upload",
+        data={
+            "documents": (io.BytesIO(valid_pdf()), "document.pdf"),
+            "csrf_token": csrf,
+            "customer_name": "Missing QR Customer",
+        },
+        content_type="multipart/form-data",
+    )
+    with client.session_transaction() as session:
+        job_id = session["job_id"]
+    post_csrf(
+        client,
+        f"/job/{job_id}/options",
+        {"mode": "bw", "sides": "one", "copies": "1"},
+    )
+    response = client.get(f"/job/{job_id}/payment")
+    assert response.status_code == 200
+    assert f"/upi-qr/{job_id}" in response.data.decode()
+    assert b"/payment-qr" not in response.data
+
+
 def test_payment_page_shows_manual_upi_fallback(client):
     with kiosk_app.db() as conn:
         conn.execute(
