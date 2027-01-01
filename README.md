@@ -1,5 +1,28 @@
 # Self-Service Print Kiosk
 
+## Quick offline setup for Windows
+
+Double-click `start-kiosk.cmd`. It will:
+
+- Check for Python.
+- Install dependencies.
+- Start the kiosk on port `8001`.
+- Open the offline admin page.
+
+Offline admin link:
+
+```text
+http://127.0.0.1:8001/admin
+```
+
+Offline customer link:
+
+```text
+http://127.0.0.1:8001/
+```
+
+Keep the Python server window open while the kiosk is in use. The default admin password is `12345`.
+
 ## Start in test mode
 
 Test mode is enabled by default. It writes a copy of each accepted document into:
