@@ -1,6 +1,7 @@
 import hashlib
 import io
 import os
+import re
 import secrets
 import sqlite3
 import subprocess
@@ -302,6 +303,21 @@ def count_pdf_pages(data_or_path):
     return len(PdfReader(str(data_or_path), strict=False).pages)
 
 
+def valid_upi_id(value):
+    return bool(re.fullmatch(r"[A-Za-z0-9._-]{2,}@[A-Za-z0-9.-]{2,}", value.strip()))
+
+
+def build_upi_payment_link(job_id, amount, upi_id, payee_name):
+    return (
+        f"upi://pay?pa={quote(upi_id.strip(), safe='')}"
+        f"&pn={quote(payee_name.strip(), safe='')}"
+        f"&am={quote(str(amount), safe='')}"
+        f"&cu=INR"
+        f"&tn={quote(f'Print order {job_id}', safe='')}"
+        f"&tr={quote(job_id, safe='')}"
+    )
+
+
 def detect_upload(data):
     if isinstance(data, bytes):
         header = data[:8]
@@ -525,11 +541,11 @@ def payment(job_id):
     if active_payment_job_id() != job_id:
         return render_template("busy.html"), 409
     s = settings()
-    upi = (
-        f"upi://pay?pa={quote(s['upi_id'], safe='')}"
-        f"&pn={quote(s['payee_name'], safe='')}"
-        f"&am={quote(job['amount'], safe='')}"
-        f"&cu=INR&tr={quote(job_id, safe='')}"
+    upi = build_upi_payment_link(
+        job_id,
+        job["amount"],
+        s["upi_id"],
+        s["payee_name"],
     )
     has_custom_qr = bool(s["payment_qr_name"])
     return render_template(
@@ -537,6 +553,8 @@ def payment(job_id):
         job=job,
         upi=upi,
         has_custom_qr=has_custom_qr,
+        upi_id=s["upi_id"],
+        payee_name=s["payee_name"],
     )
 
 
@@ -562,11 +580,11 @@ def upi_qr(job_id):
     if active_payment_job_id() != job_id:
         abort(409)
     s = settings()
-    upi = (
-        f"upi://pay?pa={quote(s['upi_id'], safe='')}"
-        f"&pn={quote(s['payee_name'], safe='')}"
-        f"&am={quote(job['amount'], safe='')}"
-        f"&cu=INR&tr={quote(job_id, safe='')}"
+    upi = build_upi_payment_link(
+        job_id,
+        job["amount"],
+        s["upi_id"],
+        s["payee_name"],
     )
     image = qrcode.make(upi)
     output = io.BytesIO()
@@ -760,6 +778,12 @@ def admin_settings():
         "paused": 1 if request.form.get("paused") == "1" else 0,
         "test_mode": 1 if request.form.get("test_mode") == "1" else 0,
     }
+    if not payment_qr_name and not valid_upi_id(fields["upi_id"]):
+        flash("Enter a valid UPI ID, such as name@bank.")
+        return redirect(url_for("admin"))
+    if not fields["payee_name"]:
+        flash("Enter the payee name shown in your UPI account.")
+        return redirect(url_for("admin"))
     try:
         bw = Decimal(fields["bw_price"])
         colour = Decimal(fields["colour_price"])

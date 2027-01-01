@@ -5,10 +5,21 @@
 <p><strong>Customer:</strong> {{ job.customer_name }}</p>
 {% if has_custom_qr %}
 <img class="qr" src="{{ url_for('payment_qr') }}" alt="Payment QR">
+<p>Scan this QR with any UPI app. Enter ₹{{ job.amount }} if the app asks for an amount.</p>
 {% else %}
 <img class="qr" src="{{ url_for('upi_qr', job_id=job.id) }}" alt="UPI payment QR">
+<p>Scan this QR with any UPI app.</p>
+{% endif %}
+{% if upi_id %}
+<div class="payment-details">
+  <p><strong>UPI ID:</strong> <span id="upi-id">{{ upi_id }}</span></p>
+  <p><strong>Payee:</strong> {{ payee_name or '-' }}</p>
+  <p><strong>Amount:</strong> ₹{{ job.amount }}</p>
+  <button type="button" id="copy-upi" class="secondary">Copy UPI ID</button>
+</div>
 {% endif %}
 <p><a class="button" href="{{ upi }}">Open UPI app</a></p>
+<p><small>If payment is declined, use the QR or enter the UPI ID manually in your UPI app.</small></p>
 <form method="post" action="{{ url_for('mark_paid', job_id=job.id) }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <p>After payment, tap <strong>I have paid</strong>. The administrator will verify the payment.</p>
@@ -18,5 +29,17 @@
 setInterval(() => {
   fetch('{{ url_for("payment_heartbeat", job_id=job.id) }}').catch(() => {});
 }, 60000);
+document.querySelector('#copy-upi')?.addEventListener('click', async () => {
+  const text=document.querySelector('#upi-id')?.textContent || '';
+  try {
+    await navigator.clipboard.writeText(text);
+    document.querySelector('#copy-upi').textContent='UPI ID copied';
+  } catch (error) {
+    const range=document.createRange();
+    range.selectNodeContents(document.querySelector('#upi-id'));
+    getSelection()?.removeAllRanges();
+    getSelection()?.addRange(range);
+  }
+});
 </script>
 {% endblock %}

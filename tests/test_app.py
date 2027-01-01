@@ -96,6 +96,38 @@ def test_customer_flow_and_payment_never_auto_prints(client):
     assert b"Test Customer" in status_response.data
 
 
+def test_payment_page_shows_manual_upi_fallback(client):
+    with kiosk_app.db() as conn:
+        conn.execute(
+            "UPDATE settings SET upi_id='merchant@upi',payee_name='Test Shop',payment_qr_name='' WHERE id=1"
+        )
+    client.get("/")
+    with client.session_transaction() as session:
+        csrf = session["csrf_token"]
+    client.post(
+        "/upload",
+        data={
+            "documents": (io.BytesIO(valid_pdf()), "document.pdf"),
+            "csrf_token": csrf,
+            "customer_name": "Manual Payment Customer",
+        },
+        content_type="multipart/form-data",
+    )
+    with client.session_transaction() as session:
+        job_id = session["job_id"]
+    post_csrf(
+        client,
+        f"/job/{job_id}/options",
+        {"mode": "bw", "sides": "one", "copies": "1"},
+    )
+    response = client.get(f"/job/{job_id}/payment")
+    assert response.status_code == 200
+    assert b"merchant@upi" in response.data
+    assert b"Copy UPI ID" in response.data
+    assert b"If payment is declined" in response.data
+    assert b"upi://pay" in response.data
+
+
 def test_confirm_prints_once_to_test_folder(client):
     with client.session_transaction() as session:
         session["admin"] = True
