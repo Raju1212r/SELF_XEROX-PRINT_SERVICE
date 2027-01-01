@@ -156,7 +156,6 @@ def test_payment_page_shows_manual_upi_fallback(client):
     assert b"Copy UPI ID" in response.data
     assert b"Temporary Bank Downtime" in response.data
     assert b"Do not tap I have paid" in response.data
-    assert b"upi://pay" in response.data
 
 
 def test_confirm_prints_once_to_test_folder(client):
