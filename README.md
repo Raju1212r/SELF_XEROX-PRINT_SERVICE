@@ -1,38 +1,5 @@
 # Self-Service Print Kiosk
 
-## Quick offline setup for Windows
-
-An administrator does not need Visual Studio Code or a terminal.
-
-1. Download or copy the whole project folder.
-2. Install Python 3.13 from https://www.python.org/downloads/ if Python is not already installed.
-3. Double-click `setup-kiosk.cmd`.
-
-The setup will:
-
-- Create a private `.venv` environment.
-- Install the project dependencies.
-- Create a `Self Xerox Kiosk` shortcut on the Desktop.
-- Start the kiosk on port `8001`.
-- Open the offline admin page.
-
-After setup, launch the app later by double-clicking `Self Xerox Kiosk` on the Desktop or
-double-clicking `start-kiosk.cmd`.
-
-Offline admin link:
-
-```text
-http://127.0.0.1:8001/admin
-```
-
-Offline customer link:
-
-```text
-http://127.0.0.1:8001/
-```
-
-Keep the Python server window open while the kiosk is in use. The default admin password is `12345`.
-
 ## Start in test mode
 
 Test mode is enabled by default. It writes a copy of each accepted document into:
@@ -171,13 +138,6 @@ selects **Change settings**. Live job updates refresh counters, payment-lock
 status and job cards without refreshing or closing the settings panel.
 Saving settings performs one normal redirect and collapses the panel.
 
-## Paper bundle alerts
-
-The admin can set remaining paper bundles for Printer 1 and Printer 2.
-When a printer reaches 0 bundles, the live admin dashboard displays an orange
-warning: "Paper bundles finished." After replenishing paper, set the bundle
-count back to a positive value in Change settings.
-
 ## Tests
 
 ```powershell
@@ -190,9 +150,12 @@ Customer files are streamed directly to temporary storage instead of being held
 fully in server memory. The upload page shows selected file count and transfer
 progress. Up to 10 files can be submitted in one job, with 20 MB allowed per file.
 
-## Delete job data
+## Delete all user data
 
-Each live admin job card includes a **Delete data** button. After confirmation,
-it removes the job record, uploaded private documents, job-document records,
-and matching Printer 1/Printer 2 soft-copy files. This action is immediate and
-does not wait for the 12-hour cleanup cycle.
+The live admin page has a **Delete all users data** button at the top. After
+confirmation, it immediately removes all job records, customer history,
+job-document records, uploaded customer files, and Printer 1/Printer 2 soft
+copies. It also releases the active payment lock.
+
+Kiosk settings, the admin password, printer configuration, and the uploaded
+payment QR are preserved.
