@@ -117,11 +117,9 @@
               <div><span>UPI UTR</span><strong>{{ job.payment_utr or '-' }}</strong></div>
               {% if job.status == 'paid_pending_confirmation' %}
               <div class="payment-window">
-                <span>Likely payment window</span>
-                <strong>From <b>{{ job.payment_started_at or 'Payment page opened time unavailable' }}</b> to <b>{{ job.paid_at or 'I have paid time unavailable' }}</b></strong>
-                {% if job.upi_opened_at or job.payment_returned_at %}
-                <small>UPI app opened: {{ job.upi_opened_at or '-' }} | Browser returned: {{ job.payment_returned_at or '-' }}</small>
-                {% endif %}
+                <span>Payment time</span>
+                <strong>[ {{ job.upi_opened_at or 'UPI app tap time unavailable' }} <b>-</b> {{ job.paid_at or 'I have paid time unavailable' }} ]</strong>
+                <small>UPI app link tapped → I Have Paid clicked</small>
               </div>
               {% endif %}
             </div>

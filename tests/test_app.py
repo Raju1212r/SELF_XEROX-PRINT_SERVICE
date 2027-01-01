@@ -417,9 +417,9 @@ def test_payment_activity_window_is_recorded(client):
         session["csrf_token"] = "test-token"
     response = client.get("/admin/live")
     payload = response.get_json()
-    assert "Likely payment window" in payload["jobs"]
-    assert "UPI app opened" in payload["jobs"]
-    assert "Browser returned" in payload["jobs"]
+    assert "Payment time" in payload["jobs"]
+    assert "UPI app link tapped" in payload["jobs"]
+    assert "I Have Paid clicked" in payload["jobs"]
 
 
 def test_mark_paid_releases_payment_lock(client):
