@@ -126,6 +126,52 @@ def test_missing_custom_qr_falls_back_to_generated_upi_qr(client):
     assert b"/payment-qr" not in response.data
 
 
+def test_stable_kiosk_link_is_generated_and_customizable(client):
+    with kiosk_app.db() as conn:
+        first_slug = conn.execute(
+            "SELECT kiosk_slug FROM settings WHERE id=1"
+        ).fetchone()[0]
+    assert first_slug
+
+    response = client.get(f"/k/{first_slug}")
+    assert response.status_code == 200
+    assert client.get("/k/not-this-admin").status_code == 404
+
+    with client.session_transaction() as session:
+        session["admin"] = True
+        session["csrf_token"] = "test-token"
+    response = post_csrf(
+        client,
+        "/admin/settings",
+        {
+            "upi_id": "merchant@upi",
+            "payee_name": "Test Shop",
+            "bw_price": "1",
+            "colour_price": "10",
+            "printer1": "",
+            "printer2": "",
+            "public_address": "https://print.example.com",
+            "kiosk_slug": "my-kiosk",
+            "sumatra_path": "",
+            "test_mode": "1",
+        },
+    )
+    assert response.status_code == 302
+    with kiosk_app.db() as conn:
+        assert conn.execute(
+            "SELECT kiosk_slug FROM settings WHERE id=1"
+        ).fetchone()[0] == "my-kiosk"
+
+    response = post_csrf(client, "/admin/kiosk-link/regenerate")
+    assert response.status_code == 302
+    with kiosk_app.db() as conn:
+        old_or_new = conn.execute(
+            "SELECT kiosk_slug FROM settings WHERE id=1"
+        ).fetchone()[0]
+    assert old_or_new != "my-kiosk"
+    assert len(old_or_new) >= 3
+
+
 def test_direct_upi_app_is_default(client):
     with kiosk_app.db() as conn:
         conn.execute(

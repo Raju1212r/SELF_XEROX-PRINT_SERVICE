@@ -72,6 +72,14 @@ Set **Fixed kiosk address** in the admin panel to the laptop's static address, f
 example `http://<laptop-ip>:8001` or a public HTTPS tunnel address. The saved address is persistent. Open
 `/print` for a printable poster. The QR contains that saved address.
 
+Every installation also receives a stable random customer-link slug on first
+startup, for example `/k/a1b2c3d4e5`. The admin can replace it with a custom slug
+or generate a new random slug in **Change settings**.
+
+The QR and printable poster use the fixed base address plus the saved customer
+slug. Normal application restarts do not change the customer link. Changing the
+slug is explicit and makes the previous QR link unavailable.
+
 Reserve the laptop IP in the router/DHCP reservation settings:
 
 1. Find the laptop Wi-Fi IPv4 address with `ipconfig`.

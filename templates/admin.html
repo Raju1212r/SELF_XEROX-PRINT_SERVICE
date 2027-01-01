@@ -181,12 +181,23 @@
               </label>
               <div class="printer-status" id="printer-status">Loading connected printers...</div>
               <label>Fixed kiosk address<input name="public_address" value="{{ s.public_address }}" placeholder="http://192.168.1.20:8001"></label>
+              <label>Customer link slug
+                <input name="kiosk_slug" value="{{ s.kiosk_slug }}" minlength="3" maxlength="64" pattern="[A-Za-z0-9_-]+" required>
+              </label>
+              <div class="stable-link-card">
+                <span>Stable customer link</span>
+                <strong>{{ kiosk_address or 'Set the fixed kiosk address first' }}</strong>
+              </div>
               <label>SumatraPDF path<input name="sumatra_path" value="{{ s.sumatra_path }}" placeholder="C:\Program Files\SumatraPDF\SumatraPDF.exe"></label>
               <label>New admin password<input type="password" name="new_password" placeholder="Leave blank to keep"></label>
               <label class="checkbox-label"><input type="checkbox" name="paused" value="1" {% if s.paused %}checked{% endif %}> Pause kiosk</label>
               <label class="checkbox-label"><input type="checkbox" name="test_mode" value="1" {% if s.test_mode %}checked{% endif %}> Test mode (save to folders)</label>
             </div>
             <div class="form-actions">
+              <form method="post" action="{{ url_for('regenerate_kiosk_link') }}" onsubmit="return confirm('Generate a new random customer link? The old QR/link will stop working.');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="secondary">Generate random link</button>
+              </form>
               <a class="button secondary-link" href="{{ url_for('printable_poster') }}" target="_blank">Open printable poster</a>
               <button type="submit">Save settings</button>
             </div>

@@ -104,6 +104,10 @@ def init_db():
                 conn.execute(
                     "ALTER TABLE settings ADD COLUMN temp_qr_payment_mode INTEGER NOT NULL DEFAULT 0"
                 )
+            if "kiosk_slug" not in settings_columns_now:
+                conn.execute(
+                    "ALTER TABLE settings ADD COLUMN kiosk_slug TEXT NOT NULL DEFAULT ''"
+                )
 
 
         conn.executescript("""
@@ -122,6 +126,7 @@ def init_db():
             sumatra_path TEXT NOT NULL DEFAULT '',
             payment_qr_name TEXT NOT NULL DEFAULT '',
             temp_qr_payment_mode INTEGER NOT NULL DEFAULT 0,
+            kiosk_slug TEXT NOT NULL DEFAULT '',
             active_job_id TEXT NOT NULL DEFAULT '',
             active_job_locked_at TEXT NOT NULL DEFAULT ''
         );
@@ -205,6 +210,11 @@ def init_db():
                         )
             conn.execute("DROP TABLE settings_old")
         row = conn.execute("SELECT * FROM settings WHERE id=1").fetchone()
+        if not row["kiosk_slug"]:
+            conn.execute(
+                "UPDATE settings SET kiosk_slug=? WHERE id=1",
+                (secrets.token_urlsafe(6).replace("-", "").replace("_", "")[:10].lower(),),
+            )
         if not row["admin_password_hash"]:
             password = os.environ.get("ADMIN_PASSWORD")
             if not password:
@@ -407,6 +417,15 @@ def index():
     return render_template("index.html")
 
 
+@app.route("/k/<slug>")
+def kiosk_link(slug):
+    s = settings()
+    if slug != s["kiosk_slug"]:
+        abort(404)
+    session["kiosk_slug"] = slug
+    return index()
+
+
 @app.route("/upload", methods=["POST"])
 def upload():
     s = settings()
@@ -543,6 +562,25 @@ def custom_payment_qr_available():
     return bool(name and (UPLOAD_DIR / name).is_file())
 
 
+def valid_kiosk_slug(value):
+    return bool(re.fullmatch(r"[A-Za-z0-9_-]{3,64}", value.strip()))
+
+
+def generate_kiosk_slug():
+    return secrets.token_urlsafe(8).replace("-", "").replace("_", "")[:12].lower()
+
+
+def public_kiosk_address(request_url_root=None):
+    s = settings()
+    base = s["public_address"].rstrip("/") if s["public_address"] else (
+        request_url_root.rstrip("/") if request_url_root else ""
+    )
+    slug = s["kiosk_slug"].strip()
+    if not base:
+        return ""
+    return f"{base}/k/{quote(slug, safe='')}" if slug else base
+
+
 @app.route("/job/<job_id>/payment")
 def payment(job_id):
     with db() as conn:
@@ -636,11 +674,7 @@ def status(job_id):
 
 @app.route("/poster")
 def poster():
-    s = settings()
-    if not s["public_address"]:
-        address = request.url_root.rstrip("/")
-    else:
-        address = s["public_address"].rstrip("/")
+    address = public_kiosk_address(request.url_root)
     image = qrcode.make(address)
     output = io.BytesIO()
     image.save(output, "PNG")
@@ -651,13 +685,13 @@ def poster():
 
 @app.route("/print")
 def printable_poster():
-    address = settings()["public_address"] or request.url_root.rstrip("/")
+    address = public_kiosk_address(request.url_root)
     return render_template("poster.html", address=address)
 
 
 @app.route("/poster/qr")
 def poster_qr():
-    address = settings()["public_address"] or request.url_root.rstrip("/")
+    address = public_kiosk_address(request.url_root)
     image = qrcode.make(address)
     output = io.BytesIO()
     image.save(output, "PNG")
@@ -714,6 +748,7 @@ def admin():
         lock_timeout_minutes=PAYMENT_LOCK_TIMEOUT_SECONDS // 60,
         job_counts=job_counts,
         has_custom_qr=custom_payment_qr_available(),
+        kiosk_address=public_kiosk_address(request.url_root),
     )
 
 
@@ -758,6 +793,19 @@ def admin_live():
     )
 
 
+@app.route("/admin/kiosk-link/regenerate", methods=["POST"])
+@admin_required
+def regenerate_kiosk_link():
+    new_slug = generate_kiosk_slug()
+    with db() as conn:
+        conn.execute(
+            "UPDATE settings SET kiosk_slug=? WHERE id=1",
+            (new_slug,),
+        )
+    flash("A new random customer link was generated.")
+    return redirect(url_for("admin"))
+
+
 @app.route("/admin/settings", methods=["POST"])
 @admin_required
 def admin_settings():
@@ -789,6 +837,7 @@ def admin_settings():
         "printer1": request.form.get("printer1", "").strip(),
         "printer2": request.form.get("printer2", "").strip(),
         "public_address": request.form.get("public_address", "").strip(),
+        "kiosk_slug": request.form.get("kiosk_slug", s["kiosk_slug"]).strip().lower(),
         "sumatra_path": request.form.get("sumatra_path", "").strip(),
         "paused": 1 if request.form.get("paused") == "1" else 0,
         "test_mode": 1 if request.form.get("test_mode") == "1" else 0,
@@ -799,6 +848,9 @@ def admin_settings():
         return redirect(url_for("admin"))
     if not fields["payee_name"]:
         flash("Enter the payee name shown in your UPI account.")
+        return redirect(url_for("admin"))
+    if not valid_kiosk_slug(fields["kiosk_slug"]):
+        flash("Customer link slug must be 3-64 letters, numbers, hyphens or underscores.")
         return redirect(url_for("admin"))
     try:
         bw = Decimal(fields["bw_price"])
@@ -831,13 +883,13 @@ def admin_settings():
             """UPDATE settings SET upi_id=?,payee_name=?,bw_price=?,colour_price=?,
                printer1=?,printer2=?,public_address=?,paused=?,test_mode=?,
                sumatra_path=?,payment_qr_name=?,temp_qr_payment_mode=?,
-               admin_password_hash=? WHERE id=1""",
+               kiosk_slug=?,admin_password_hash=? WHERE id=1""",
             (
                 fields["upi_id"], fields["payee_name"], fields["bw_price"],
                 fields["colour_price"], fields["printer1"], fields["printer2"],
                 fields["public_address"], fields["paused"], fields["test_mode"],
                 fields["sumatra_path"], payment_qr_name,
-                fields["temp_qr_payment_mode"], password_hash,
+                fields["temp_qr_payment_mode"], fields["kiosk_slug"], password_hash,
             ),
         )
     flash("Settings saved.")
