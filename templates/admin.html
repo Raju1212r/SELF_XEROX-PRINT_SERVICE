@@ -19,15 +19,15 @@
 
       <nav class="admin-menu" aria-label="Admin dashboard">
         <div class="menu-list">
-          <button type="button" class="menu-item active" data-view="live" title="Live jobs">
+          <button type="button" class="menu-item active" data-view="live" title="Live jobs (Alt+1)">
             <span class="menu-icon" aria-hidden="true">▦</span>
             <span class="menu-label">Live jobs</span>
           </button>
-          <button type="button" class="menu-item" data-view="settings" title="Change settings">
+          <button type="button" class="menu-item" data-view="settings" title="Change settings (Alt+2)">
             <span class="menu-icon" aria-hidden="true">⚙</span>
             <span class="menu-label">Change settings</span>
           </button>
-          <button type="button" class="menu-item" data-view="holdings" title="Project temp holdings">
+          <button type="button" class="menu-item" data-view="holdings" title="Project temp holdings (Alt+3)">
             <span class="menu-icon" aria-hidden="true">◫</span>
             <span class="menu-label">Project temp holdings</span>
           </button>
@@ -36,12 +36,12 @@
         <div class="menu-list menu-list-bottom">
           <form method="post" action="{{ url_for('delete_all_data') }}" onsubmit="return false;">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button type="button" class="menu-item danger-item" data-view="delete" title="Delete all users data">
+            <button type="button" class="menu-item danger-item" data-view="delete" title="Delete all users data (Ctrl+D)">
               <span class="menu-icon" aria-hidden="true">⌫</span>
               <span class="menu-label">Delete all users data</span>
             </button>
           </form>
-          <button type="button" class="menu-item" data-view="logout" title="Log out">
+          <button type="button" class="menu-item" data-view="logout" title="Log out (Ctrl+Q)">
             <span class="menu-icon" aria-hidden="true">↪</span>
             <span class="menu-label">Log out</span>
           </button>
@@ -57,6 +57,12 @@
             <h1>Live jobs</h1>
           </div>
           <span class="live-indicator"><span></span> Live updates</span>
+        </div>
+        <div class="keyboard-hint" aria-label="Keyboard shortcuts">
+          <span><kbd>Alt+C</kbd> Confirm</span>
+          <span><kbd>Alt+R</kbd> Reject</span>
+          <span><kbd>Alt+P</kbd> Reprint</span>
+          <span><kbd>↑</kbd><kbd>↓</kbd> Select job</span>
         </div>
 
         <div id="paper-warning"></div>
@@ -101,7 +107,7 @@
         </div>
         <div class="job-list" id="job-list">
           {% for job in jobs %}
-          <article class="job-card">
+          <article class="job-card" tabindex="0" data-job-id="{{ job.id }}" data-job-status="{{ job.status }}">
             <div class="job-card-header">
               <div><span class="job-label">Job</span><strong class="job-id">{{ job.id }}</strong></div>
               <span class="job-status status-{{ job.status }}">{{ job.status|replace('_',' ')|title }}</span>
@@ -331,6 +337,91 @@ function formatUtcTimes() {
 }
 formatUtcTimes();
 
+let selectedJobId='';
+
+function selectJobCard(card) {
+  if (!card) return;
+  document.querySelectorAll('.job-card.selected').forEach(item => item.classList.remove('selected'));
+  card.classList.add('selected');
+  card.focus();
+  selectedJobId=card.dataset.jobId || '';
+}
+
+function getJobCards() {
+  return Array.from(document.querySelectorAll('#job-list .job-card'));
+}
+
+function selectAdjacentJob(direction) {
+  const cards=getJobCards();
+  if (!cards.length) return;
+  let index=cards.findIndex(card => card.dataset.jobId === selectedJobId);
+  if (index < 0) index=direction > 0 ? -1 : 0;
+  const nextIndex=Math.max(0, Math.min(cards.length - 1, index + direction));
+  selectJobCard(cards[nextIndex]);
+}
+
+function showAdminView(view) {
+  document.querySelectorAll('.admin-view').forEach(panel => panel.classList.remove('active'));
+  const panel=document.querySelector(`#view-${view}`);
+  if (panel) panel.classList.add('active');
+  document.querySelectorAll('.menu-item[data-view]').forEach(item => item.classList.toggle('active', item.dataset.view === view));
+}
+
+function submitSelectedJobAction(action) {
+  if (!selectedJobId) {
+    const selectedCard=getJobCards()[0];
+    if (selectedCard) selectJobCard(selectedCard);
+  }
+  if (!selectedJobId) return;
+  const card=Array.from(document.querySelectorAll('.job-card')).find(item => item.dataset.jobId === selectedJobId);
+  if (!card) return;
+
+  if (action === 'confirm') {
+    const form=card.querySelector('form[action*="/confirm"]');
+    if (form) form.requestSubmit();
+  } else if (action === 'reject') {
+    const form=card.querySelector('form[action*="/reject"]');
+    if (form) form.requestSubmit();
+  } else if (action === 'reprint') {
+    const form=card.querySelector('form[action*="/reprint"]');
+    if (form) form.requestSubmit();
+  }
+}
+
+document.addEventListener('click', event => {
+  const card=event.target.closest('.job-card');
+  if (card) selectJobCard(card);
+});
+
+document.addEventListener('focusin', event => {
+  const card=event.target.closest('.job-card');
+  if (card) selectJobCard(card);
+});
+
+document.addEventListener('keydown', event => {
+  if (event.altKey && event.key === '1') {
+    event.preventDefault(); showAdminView('live');
+  } else if (event.altKey && event.key === '2') {
+    event.preventDefault(); showAdminView('settings');
+  } else if (event.altKey && event.key === '3') {
+    event.preventDefault(); showAdminView('holdings');
+  } else if (event.ctrlKey && event.key.toLowerCase() === 'd') {
+    event.preventDefault(); showAdminView('delete');
+  } else if (event.ctrlKey && event.key.toLowerCase() === 'q') {
+    event.preventDefault(); showAdminView('logout');
+  } else if (event.altKey && event.key.toLowerCase() === 'c') {
+    event.preventDefault(); submitSelectedJobAction('confirm');
+  } else if (event.altKey && event.key.toLowerCase() === 'r') {
+    event.preventDefault(); submitSelectedJobAction('reject');
+  } else if (event.altKey && event.key.toLowerCase() === 'p') {
+    event.preventDefault(); submitSelectedJobAction('reprint');
+  } else if (event.key === 'ArrowDown') {
+    event.preventDefault(); selectAdjacentJob(1);
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault(); selectAdjacentJob(-1);
+  }
+});
+
 fetch('{{ url_for("admin_printers") }}')
   .then(r => r.json())
   .then(d => {
@@ -391,6 +482,11 @@ async function refreshLiveJobs() {
     document.querySelector('#active-payment-lock').innerHTML = payload.paymentLock;
     document.querySelector('#job-list').innerHTML = payload.jobs;
     formatUtcTimes();
+    if (selectedJobId) {
+      const retainedCard=Array.from(document.querySelectorAll('.job-card'))
+        .find(card => card.dataset.jobId === selectedJobId);
+      if (retainedCard) selectJobCard(retainedCard);
+    }
   } catch (error) {}
 }
 setInterval(refreshLiveJobs, 5000);

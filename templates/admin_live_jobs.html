@@ -1,5 +1,5 @@
 {% for job in jobs %}
-<article class="job-card">
+<article class="job-card" tabindex="0" data-job-id="{{ job.id }}" data-job-status="{{ job.status }}">
   <div class="job-card-header">
     <div><span class="job-label">Job</span><strong class="job-id">{{ job.id }}</strong></div>
     <span class="job-status status-{{ job.status }}">{{ job.status|replace('_',' ')|title }}</span>
