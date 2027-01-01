@@ -169,9 +169,17 @@
               {% endif %}
               <label>B&amp;W price per page<input name="bw_price" type="number" min="0" step="0.01" value="{{ '%.2f'|format(s.bw_price) }}"></label>
               <label>Colour price per page<input name="colour_price" type="number" min="0" step="0.01" value="{{ '%.2f'|format(s.colour_price) }}"></label>
-              <label>Printer 1<input name="printer1" value="{{ s.printer1 }}" list="printers"></label>
-              <label>Printer 2<input name="printer2" value="{{ s.printer2 }}" list="printers"></label>
-              <datalist id="printers"></datalist>
+              <label>Printer 1
+                <select name="printer1" id="printer1-select">
+                  <option value="">Select connected printer</option>
+                </select>
+              </label>
+              <label>Printer 2
+                <select name="printer2" id="printer2-select">
+                  <option value="">Select connected printer</option>
+                </select>
+              </label>
+              <div class="printer-status" id="printer-status">Loading connected printers...</div>
               <label>Fixed kiosk address<input name="public_address" value="{{ s.public_address }}" placeholder="http://192.168.1.20:8001"></label>
               <label>SumatraPDF path<input name="sumatra_path" value="{{ s.sumatra_path }}" placeholder="C:\Program Files\SumatraPDF\SumatraPDF.exe"></label>
               <label>New admin password<input type="password" name="new_password" placeholder="Leave blank to keep"></label>
@@ -259,10 +267,36 @@
 </div>
 
 <script>
-fetch('{{ url_for("admin_printers") }}').then(r => r.json()).then(d => {
-  const list=document.querySelector('#printers');
-  d.printers.forEach(name => list.append(new Option(name,name)));
-});
+fetch('{{ url_for("admin_printers") }}')
+  .then(r => r.json())
+  .then(d => {
+    const printerNames=d.printers || [];
+    const printer1=document.querySelector('#printer1-select');
+    const printer2=document.querySelector('#printer2-select');
+    const selected1={{ s.printer1|tojson }};
+    const selected2={{ s.printer2|tojson }};
+    const status=document.querySelector('#printer-status');
+
+    printerNames.forEach(name => {
+      printer1.append(new Option(name,name,name === selected1,name === selected1));
+      printer2.append(new Option(name,name,name === selected2,name === selected2));
+    });
+
+    if (printerNames.length) {
+      status.textContent=`${printerNames.length} connected printer${printerNames.length === 1 ? '' : 's'} detected`;
+      if (selected1 && !printerNames.includes(selected1)) {
+        printer1.append(new Option(`${selected1} (previously selected)`,selected1,true,true));
+      }
+      if (selected2 && !printerNames.includes(selected2)) {
+        printer2.append(new Option(`${selected2} (previously selected)`,selected2,true,true));
+      }
+    } else {
+      status.textContent='No connected printers detected. Install or reconnect the printer in Windows.';
+    }
+  })
+  .catch(() => {
+    document.querySelector('#printer-status').textContent='Unable to detect connected printers.';
+  });
 
 const adminLayout=document.querySelector('#admin-layout');
 const sidebarToggle=document.querySelector('#sidebar-toggle');

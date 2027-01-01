@@ -413,6 +413,15 @@ body:has(.admin-page) {
 
 .settings-grid input:not([type="checkbox"]) { width: 100%; }
 .settings-grid input[type="checkbox"] { width: auto; margin-right: 8px; }
+.printer-status {
+  grid-column: 1 / -1;
+  color: #475467;
+  background: #f8fafc;
+  border: 1px solid #dbe3ef;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 13px;
+}
 .checkbox-label { display: flex !important; align-items: center; }
 .current-qr { display: grid; gap: 8px; }
 .settings-qr { width: 150px; }

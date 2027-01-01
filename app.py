@@ -811,6 +811,18 @@ def admin_settings():
         flash("Prices must be valid non-negative amounts.")
         return redirect(url_for("admin"))
 
+    if fields["test_mode"] == 0:
+        detected_printers = set(physical_printers())
+        if fields["printer1"] and fields["printer1"] not in detected_printers:
+            flash("Printer 1 is not connected to this laptop.")
+            return redirect(url_for("admin"))
+        if fields["printer2"] and fields["printer2"] not in detected_printers:
+            flash("Printer 2 is not connected to this laptop.")
+            return redirect(url_for("admin"))
+        if not fields["printer1"] or not fields["printer2"]:
+            flash("Select one printer for Printer 1 and one printer for Printer 2.")
+            return redirect(url_for("admin"))
+
     with db() as conn:
         password_hash = s["admin_password_hash"]
         if new_password:
@@ -1041,7 +1053,18 @@ def physical_printers():
             text=True,
             timeout=10,
         )
-        return [line.strip() for line in output.splitlines() if line.strip()]
+        virtual_printer_names = {
+            "Microsoft Print to PDF",
+            "Microsoft XPS Document Writer",
+            "Send to OneNote",
+            "OneNote (Desktop)",
+            "OneNote (Desktop) - Protected",
+        }
+        return [
+            line.strip()
+            for line in output.splitlines()
+            if line.strip() and line.strip() not in virtual_printer_names
+        ]
     except Exception:
         return []
 
