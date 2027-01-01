@@ -2,12 +2,22 @@
 
 ## Quick offline setup for Windows
 
-Double-click `start-kiosk.cmd`. It will:
+An administrator does not need Visual Studio Code or a terminal.
 
-- Check for Python.
-- Install dependencies.
+1. Download or copy the whole project folder.
+2. Install Python 3.13 from https://www.python.org/downloads/ if Python is not already installed.
+3. Double-click `setup-kiosk.cmd`.
+
+The setup will:
+
+- Create a private `.venv` environment.
+- Install the project dependencies.
+- Create a `Self Xerox Kiosk` shortcut on the Desktop.
 - Start the kiosk on port `8001`.
 - Open the offline admin page.
+
+After setup, launch the app later by double-clicking `Self Xerox Kiosk` on the Desktop or
+double-clicking `start-kiosk.cmd`.
 
 Offline admin link:
 
