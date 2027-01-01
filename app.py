@@ -1029,15 +1029,86 @@ def release_active_payment_lock():
                 "WHERE id=? AND status='pending_payment'",
                 (active_job,),
             )
-            stale_job = conn.execute(
-                "SELECT * FROM jobs WHERE id=?",
-                (active_job,),
-            ).fetchone()
-        if stale_job:
-            safe_delete(stale_job)
         flash("Payment lock released. The abandoned job was expired.")
     else:
         flash("There is no active payment lock.")
+    return redirect(url_for("admin"))
+
+
+def reprint_job(job_id):
+    with db() as conn:
+        job = conn.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+        s = conn.execute("SELECT * FROM settings WHERE id=1").fetchone()
+        if not job or job["status"] not in ("rejected", "expired"):
+            return
+        conn.execute(
+            "UPDATE jobs SET print_attempted=print_attempted+1 WHERE id=?",
+            (job_id,),
+        )
+        documents = conn.execute(
+            "SELECT stored_name,original_ext FROM job_documents "
+            "WHERE job_id=? ORDER BY id",
+            (job_id,),
+        ).fetchall()
+
+    if not documents:
+        documents = [{"stored_name": job["stored_name"], "original_ext": job["original_ext"]}]
+
+    try:
+        printer = s["printer1"] if job["mode"] == "bw" else s["printer2"]
+        if not s["test_mode"] and not printer:
+            raise RuntimeError("No printer is configured")
+
+        if not s["test_mode"]:
+            real_printers = physical_printers()
+            if printer not in real_printers:
+                raise RuntimeError("Configured printer is not connected")
+
+        import shutil
+        for index, document in enumerate(documents, start=1):
+            source = UPLOAD_DIR / document["stored_name"]
+            if not source.exists():
+                raise RuntimeError("Uploaded document is missing")
+            if s["test_mode"]:
+                folder_name = "Printer 1" if job["mode"] == "bw" else "Printer 2"
+                reprint_number = job["print_attempted"] + 1
+                destination = TEST_OUTPUT_ROOT / folder_name / f"{job_id}-reprint-{reprint_number}-{index}.{document['original_ext']}"
+                shutil.copy2(source, destination)
+            elif sys.platform == "win32":
+                sumatra = s["sumatra_path"] or r"C:\Program Files\SumatraPDF\SumatraPDF.exe"
+                if not Path(sumatra).exists():
+                    raise RuntimeError("SumatraPDF executable was not found")
+                print_settings = "duplex" if job["sides"] == "two" else "simplex"
+                subprocess.run([
+                    sumatra, "-print-to", printer, "-print-settings",
+                    f"{print_settings},{job['copies']}x",
+                    str(source),
+                ], check=True, timeout=120)
+            else:
+                command = ["lp", "-d", printer]
+                if job["sides"] == "two":
+                    command += ["-o", "sides=two-sided-long-edge"]
+                command += ["-n", str(job["copies"]), str(source)]
+                subprocess.run(command, check=True, timeout=120)
+        app.logger.info("Reprinted job %s for status %s", job_id, job["status"])
+    except Exception as exc:
+        try:
+            save_softcopies(job, documents)
+            app.logger.warning("Reprint unavailable for %s; saved soft copy: %s", job_id, exc)
+        except Exception as fallback_exc:
+            app.logger.error("Reprint failed for %s: %s", job_id, fallback_exc)
+
+
+@app.route("/admin/job/<job_id>/reprint", methods=["POST"])
+@admin_required
+def reprint_job_data(job_id):
+    with db() as conn:
+        job = conn.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+    if not job or job["status"] not in ("rejected", "expired"):
+        flash("Only rejected or expired jobs can be reprinted.")
+        return redirect(url_for("admin"))
+    threading.Thread(target=reprint_job, args=(job_id,), daemon=True).start()
+    flash("Reprint started. It can be started again while this job remains rejected or expired.")
     return redirect(url_for("admin"))
 
 
@@ -1051,58 +1122,17 @@ def admin_job_action(job_id, action):
         if not job:
             abort(404)
         if action == "confirm" and job["status"] == "paid_pending_confirmation":
-            amount_paid_text = request.form.get("amount_paid", "").strip()
-            payer_name = request.form.get("payer_name", "").strip()
-            payment_time = request.form.get("payment_time", "").strip()
-            payment_utr = request.form.get("payment_utr", "").strip().upper()
-            try:
-                amount_paid = Decimal(amount_paid_text).quantize(
-                    Decimal("0.01"), rounding=ROUND_HALF_UP
-                )
-                if amount_paid < Decimal("0.01"):
-                    raise ValueError
-            except Exception:
-                flash("Enter the amount verified in the UPI app.")
-                return redirect(url_for("admin"))
             required_amount = Decimal(job["amount"]).quantize(Decimal("0.01"))
-            if amount_paid != required_amount:
-                flash(
-                    f"Amount mismatch. Required ₹{required_amount:.2f}; "
-                    f"verified ₹{amount_paid:.2f}. "
-                    "Printing is not allowed."
-                )
-                return redirect(url_for("admin"))
-            if not payer_name:
-                flash("Enter the payer name shown in the UPI app.")
-                return redirect(url_for("admin"))
-            if not payment_time:
-                flash("Enter the payment date and time.")
-                return redirect(url_for("admin"))
-            if payment_utr and len(payment_utr) > 35:
-                flash("The UPI reference is too long.")
-                return redirect(url_for("admin"))
-            try:
-                datetime.strptime(payment_time, "%Y-%m-%dT%H:%M")
-            except ValueError:
-                flash("Enter a valid payment date and time.")
-                return redirect(url_for("admin"))
-            if payment_utr:
-                duplicate = conn.execute(
-                    "SELECT id FROM jobs WHERE payment_utr=? AND id<>?",
-                    (payment_utr, job_id),
-                ).fetchone()
-                if duplicate:
-                    flash("This UPI UTR/reference was already used by another job.")
-                    return redirect(url_for("admin"))
+            verified_time = job["paid_at"] or utcnow()
             conn.execute(
                 "UPDATE jobs SET status='queued',confirmed_at=?,amount_paid=?,"
                 "payer_name=?,payment_time=?,payment_utr=? WHERE id=?",
                 (
                     utcnow(),
-                    str(amount_paid),
-                    payer_name,
-                    payment_time,
-                    payment_utr,
+                    str(required_amount),
+                    "Admin verified payment",
+                    verified_time[:16].replace(" ", "T") if len(verified_time) >= 16 else verified_time,
+                    "",
                     job_id,
                 ),
             )
@@ -1121,7 +1151,6 @@ def admin_job_action(job_id, action):
                 "WHERE id=1 AND active_job_id=?",
                 (job_id,),
             )
-            safe_delete(job)
         elif action == "retry" and job["status"] in ("failed", "refund_required"):
             conn.execute(
                 "UPDATE jobs SET status='queued',print_attempted=0 WHERE id=?",
@@ -1302,7 +1331,6 @@ def cleanup():
                         (active["active_job_id"],),
                     ).fetchone()
                     if stale_job:
-                        safe_delete(stale_job)
                         conn.execute(
                             "UPDATE jobs SET status='expired' WHERE id=?",
                             (stale_job["id"],),
@@ -1317,7 +1345,6 @@ def cleanup():
                     (now_text,),
                 ).fetchall()
                 for job in unpaid:
-                    safe_delete(job)
                     conn.execute("UPDATE jobs SET status='expired' WHERE id=?", (job["id"],))
                     conn.execute(
                         "UPDATE settings SET active_job_id='',active_job_locked_at='' "

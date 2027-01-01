@@ -28,12 +28,6 @@
     <form method="post" action="{{ url_for('admin_job_action', job_id=job.id, action='confirm') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <label>Required amount<input type="text" value="₹{{ job.amount }}" readonly></label>
-      <label>Amount paid<input type="number" name="amount_paid" min="0.01" step="0.01" required></label>
-      <label>Payer name<input type="text" name="payer_name" maxlength="100" required></label>
-      <label>Payment date and time
-        <input type="datetime-local" name="payment_time" value="{% if job.paid_at %}{{ job.paid_at[:16]|replace(' ','T') }}{% elif job.payment_started_at %}{{ job.payment_started_at[:16]|replace(' ','T') }}{% endif %}" required>
-      </label>
-      <label>UPI UTR (optional)<input type="text" name="payment_utr" maxlength="35"></label>
       <button>Confirm</button>
     </form>
     {% endif %}
@@ -45,6 +39,12 @@
     {% if job.status == 'failed' %}
     <form method="post" action="{{ url_for('admin_job_action', job_id=job.id, action='retry') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="secondary">Retry</button>
+    </form>
+    {% endif %}
+    {% if job.status in ('rejected','expired') %}
+    <form method="post" action="{{ url_for('reprint_job_data', job_id=job.id) }}" onsubmit="return confirm('Start another reprint for this job?');">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="secondary reprint-button">Reprint</button>
     </form>
     {% endif %}
   </div>

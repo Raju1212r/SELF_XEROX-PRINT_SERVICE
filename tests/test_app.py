@@ -501,10 +501,13 @@ def test_admin_verifies_payment_before_confirm(client):
             "FROM jobs WHERE id=?",
             (job_id,),
         ).fetchone()
-    assert row == ("queued", "1.00", "Verified Payer", "2026-12-29T18:30", "UTR123456")
+    assert row[0] == "queued"
+    assert row[1] == "1.00"
+    assert row[2] == "Admin verified payment"
+    assert row[4] == ""
 
 
-def test_admin_cannot_confirm_wrong_payment_amount(client):
+def test_admin_one_click_confirm_does_not_require_manual_fields(client):
     with client.session_transaction() as session:
         session["admin"] = True
         session["csrf_token"] = "test-token"
@@ -528,12 +531,7 @@ def test_admin_cannot_confirm_wrong_payment_amount(client):
     response = post_csrf(
         client,
         f"/admin/job/{job_id}/confirm",
-        {
-            "amount_paid": "0.50",
-            "payer_name": "Wrong Payer",
-            "payment_time": "2026-12-29T18:30",
-            "payment_utr": "UTR999999",
-        },
+        {},
     )
     assert response.status_code == 302
     with sqlite3.connect(kiosk_app.DB_PATH) as conn:
@@ -541,7 +539,46 @@ def test_admin_cannot_confirm_wrong_payment_amount(client):
             "SELECT status FROM jobs WHERE id=?",
             (job_id,),
         ).fetchone()[0]
-    assert status == "paid_pending_confirmation"
+    assert status == "queued"
+
+
+def test_rejected_job_can_be_reprinted_repeatedly(client):
+    with client.session_transaction() as session:
+        session["admin"] = True
+        session["csrf_token"] = "test-token"
+    client.post(
+        "/upload",
+        data={
+            "documents": (io.BytesIO(valid_pdf()), "reprint.pdf"),
+            "csrf_token": "test-token",
+            "customer_name": "Cash Customer",
+        },
+        content_type="multipart/form-data",
+    )
+    with client.session_transaction() as session:
+        job_id = session["job_id"]
+    with kiosk_app.db() as conn:
+        conn.execute(
+            "UPDATE jobs SET status='rejected' WHERE id=?",
+            (job_id,),
+        )
+    for reprint_number in (1, 2):
+        response = post_csrf(client, f"/admin/job/{job_id}/reprint")
+        assert response.status_code == 302
+        time.sleep(0.2)
+        destination = (
+            kiosk_app.TEST_OUTPUT_ROOT
+            / "Printer 1"
+            / f"{job_id}-reprint-{reprint_number}-1.pdf"
+        )
+        assert destination.exists()
+    with kiosk_app.db() as conn:
+        job = conn.execute(
+            "SELECT status,print_attempted FROM jobs WHERE id=?",
+            (job_id,),
+        ).fetchone()
+    assert job["status"] == "rejected"
+    assert job["print_attempted"] >= 2
 
 
 def test_real_mode_saves_softcopy_when_printer_is_unavailable(client):

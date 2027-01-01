@@ -102,6 +102,10 @@ progress { width: 100%; height: 18px; }
   color: #475467;
   font-size: 12px;
 }
+.reprint-button {
+  background: #175cd3;
+  min-width: 96px;
+}
 .payment-recovery {
   margin: 16px 0;
   padding: 14px;
