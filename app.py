@@ -8,7 +8,7 @@ import subprocess
 import sys
 import threading
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from urllib.parse import quote
@@ -52,7 +52,7 @@ def db():
 
 
 def utcnow():
-    return datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
 
 
 def init_db():
@@ -392,7 +392,7 @@ def active_payment_job_id():
     if locked_at:
         try:
             locked = datetime.strptime(locked_at, "%Y-%m-%d %H:%M:%S")
-            if datetime.utcnow() - locked > timedelta(seconds=PAYMENT_LOCK_TIMEOUT_SECONDS):
+            if datetime.now(timezone.utc).replace(tzinfo=None) - locked > timedelta(seconds=PAYMENT_LOCK_TIMEOUT_SECONDS):
                 release_payment_lock(job_id)
                 return ""
         except ValueError:
@@ -499,7 +499,7 @@ def upload():
     total_pages = sum(pages for _stored_name, _ext, pages in accepted)
     job_id = secrets.token_urlsafe(6).replace("-", "").replace("_", "")[:8].upper()
     now = utcnow()
-    expires = (datetime.utcnow() + timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M:%S")
+    expires = (datetime.now(timezone.utc) + timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M:%S")
     with db() as conn:
         conn.execute(
             """INSERT INTO jobs
@@ -1309,7 +1309,7 @@ def cleanup():
     last_full_cleanup = time.monotonic() - CLEANUP_INTERVAL_SECONDS
     while True:
         try:
-            now = datetime.utcnow()
+            now = datetime.now(timezone.utc).replace(tzinfo=None)
             now_text = now.strftime("%Y-%m-%d %H:%M:%S")
             with db() as conn:
                 stale_cutoff = (

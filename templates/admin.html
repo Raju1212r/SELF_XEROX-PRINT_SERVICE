@@ -118,7 +118,11 @@
               {% if job.status == 'paid_pending_confirmation' %}
               <div class="payment-window">
                 <span>Payment time</span>
-                <strong>[ {{ job.upi_opened_at or 'UPI app tap time unavailable' }} <b>-</b> {{ job.paid_at or 'I have paid time unavailable' }} ]</strong>
+                <strong>[
+                  {% if job.upi_opened_at %}<span class="utc-time" data-utc="{{ job.upi_opened_at }}Z">{{ job.upi_opened_at }} UTC</span>{% else %}UPI app tap time unavailable{% endif %}
+                  <b>-</b>
+                  {% if job.paid_at %}<span class="utc-time" data-utc="{{ job.paid_at }}Z">{{ job.paid_at }} UTC</span>{% else %}I have paid time unavailable{% endif %}
+                ]</strong>
                 <small>UPI app link tapped → I Have Paid clicked</small>
               </div>
               {% endif %}
@@ -292,6 +296,23 @@
 </div>
 
 <script>
+function formatUtcTimes() {
+  document.querySelectorAll('.utc-time[data-utc]').forEach(element => {
+    const date=new Date(element.dataset.utc);
+    if (Number.isNaN(date.getTime())) return;
+    element.textContent=date.toLocaleString(undefined, {
+      year:'numeric',
+      month:'short',
+      day:'2-digit',
+      hour:'2-digit',
+      minute:'2-digit',
+      second:'2-digit',
+      timeZoneName:'short'
+    });
+  });
+}
+formatUtcTimes();
+
 fetch('{{ url_for("admin_printers") }}')
   .then(r => r.json())
   .then(d => {
@@ -351,6 +372,7 @@ async function refreshLiveJobs() {
     document.querySelector('#paper-warning').innerHTML = payload.paperWarning;
     document.querySelector('#active-payment-lock').innerHTML = payload.paymentLock;
     document.querySelector('#job-list').innerHTML = payload.jobs;
+    formatUtcTimes();
   } catch (error) {}
 }
 setInterval(refreshLiveJobs, 5000);

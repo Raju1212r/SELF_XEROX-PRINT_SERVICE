@@ -420,6 +420,7 @@ def test_payment_activity_window_is_recorded(client):
     assert "Payment time" in payload["jobs"]
     assert "UPI app link tapped" in payload["jobs"]
     assert "I Have Paid clicked" in payload["jobs"]
+    assert b"data-utc=" in payload["jobs"].encode()
 
 
 def test_mark_paid_releases_payment_lock(client):
