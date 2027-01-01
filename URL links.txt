@@ -1,3 +1,0 @@
-Customer page: http://127.0.0.1:8001/
-Admin: http://127.0.0.1:8001/admin
-Poster: http://127.0.0.1:8001/print
