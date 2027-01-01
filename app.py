@@ -100,6 +100,10 @@ def init_db():
                 conn.execute(
                     "ALTER TABLE settings ADD COLUMN payment_qr_name TEXT NOT NULL DEFAULT ''"
                 )
+            if "temp_qr_payment_mode" not in settings_columns_now:
+                conn.execute(
+                    "ALTER TABLE settings ADD COLUMN temp_qr_payment_mode INTEGER NOT NULL DEFAULT 0"
+                )
 
 
         conn.executescript("""
@@ -117,6 +121,7 @@ def init_db():
             admin_password_hash TEXT NOT NULL DEFAULT '',
             sumatra_path TEXT NOT NULL DEFAULT '',
             payment_qr_name TEXT NOT NULL DEFAULT '',
+            temp_qr_payment_mode INTEGER NOT NULL DEFAULT 0,
             active_job_id TEXT NOT NULL DEFAULT '',
             active_job_locked_at TEXT NOT NULL DEFAULT ''
         );
@@ -561,6 +566,7 @@ def payment(job_id):
         has_custom_qr=has_custom_qr,
         upi_id=s["upi_id"],
         payee_name=s["payee_name"],
+        temp_qr_payment_mode=bool(s["temp_qr_payment_mode"]),
     )
 
 
@@ -786,6 +792,7 @@ def admin_settings():
         "sumatra_path": request.form.get("sumatra_path", "").strip(),
         "paused": 1 if request.form.get("paused") == "1" else 0,
         "test_mode": 1 if request.form.get("test_mode") == "1" else 0,
+        "temp_qr_payment_mode": 1 if request.form.get("temp_qr_payment_mode") == "1" else 0,
     }
     if not payment_qr_name and not valid_upi_id(fields["upi_id"]):
         flash("Enter a valid UPI ID, such as name@bank.")
@@ -811,12 +818,14 @@ def admin_settings():
         conn.execute(
             """UPDATE settings SET upi_id=?,payee_name=?,bw_price=?,colour_price=?,
                printer1=?,printer2=?,public_address=?,paused=?,test_mode=?,
-               sumatra_path=?,payment_qr_name=?,admin_password_hash=? WHERE id=1""",
+               sumatra_path=?,payment_qr_name=?,temp_qr_payment_mode=?,
+               admin_password_hash=? WHERE id=1""",
             (
                 fields["upi_id"], fields["payee_name"], fields["bw_price"],
                 fields["colour_price"], fields["printer1"], fields["printer2"],
                 fields["public_address"], fields["paused"], fields["test_mode"],
-                fields["sumatra_path"], payment_qr_name, password_hash,
+                fields["sumatra_path"], payment_qr_name,
+                fields["temp_qr_payment_mode"], password_hash,
             ),
         )
     flash("Settings saved.")

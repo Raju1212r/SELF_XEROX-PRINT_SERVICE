@@ -18,6 +18,9 @@
   <button type="button" id="copy-upi" class="secondary">Copy UPI ID</button>
 </div>
 {% endif %}
+{% if not temp_qr_payment_mode %}
+<p><a class="button" href="{{ upi }}">Open UPI app</a></p>
+{% else %}
 <div class="payment-recovery">
   <strong>For the most reliable payment:</strong>
   <ul>
@@ -33,6 +36,7 @@
     <li>If it says failed, no payment was completed.</li>
   </ul>
 </div>
+{% endif %}
 <form method="post" action="{{ url_for('mark_paid', job_id=job.id) }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <p>After payment, tap <strong>I have paid</strong>. The administrator will verify the payment.</p>

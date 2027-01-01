@@ -27,6 +27,10 @@
             <span class="menu-icon" aria-hidden="true">⚙</span>
             <span class="menu-label">Change settings</span>
           </button>
+          <button type="button" class="menu-item" data-view="holdings" title="Project temp holdings">
+            <span class="menu-icon" aria-hidden="true">◫</span>
+            <span class="menu-label">Project temp holdings</span>
+          </button>
         </div>
 
         <div class="menu-list menu-list-bottom">
@@ -177,6 +181,39 @@
             <div class="form-actions">
               <a class="button secondary-link" href="{{ url_for('printable_poster') }}" target="_blank">Open printable poster</a>
               <button type="submit">Save settings</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <section class="admin-view" id="view-holdings">
+        <div class="page-heading">
+          <div>
+            <span class="eyebrow">Temporary tools</span>
+            <h1>Project temp holdings</h1>
+          </div>
+        </div>
+        <div class="content-card">
+          <h2>QR and manual UPI payment</h2>
+          <p>Enable this temporary fallback if direct UPI app links are being declined by an app or bank.</p>
+          <form method="post" action="{{ url_for('admin_settings') }}" class="holdings-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="upi_id" value="{{ s.upi_id }}">
+            <input type="hidden" name="payee_name" value="{{ s.payee_name }}">
+            <input type="hidden" name="bw_price" value="{{ '%.2f'|format(s.bw_price) }}">
+            <input type="hidden" name="colour_price" value="{{ '%.2f'|format(s.colour_price) }}">
+            <input type="hidden" name="printer1" value="{{ s.printer1 }}">
+            <input type="hidden" name="printer2" value="{{ s.printer2 }}">
+            <input type="hidden" name="public_address" value="{{ s.public_address }}">
+            <input type="hidden" name="sumatra_path" value="{{ s.sumatra_path }}">
+            {% if s.paused %}<input type="hidden" name="paused" value="1">{% endif %}
+            {% if s.test_mode %}<input type="hidden" name="test_mode" value="1">{% endif %}
+            <label class="checkbox-label">
+              <input type="checkbox" name="temp_qr_payment_mode" value="1" {% if s.temp_qr_payment_mode %}checked{% endif %}>
+              Enable QR and manual UPI payment method
+            </label>
+            <div class="form-actions">
+              <button type="submit">Save temporary payment mode</button>
             </div>
           </form>
         </div>

@@ -126,10 +126,40 @@ def test_missing_custom_qr_falls_back_to_generated_upi_qr(client):
     assert b"/payment-qr" not in response.data
 
 
+def test_direct_upi_app_is_default(client):
+    with kiosk_app.db() as conn:
+        conn.execute(
+            "UPDATE settings SET upi_id='merchant@upi',payee_name='Test Shop',payment_qr_name='',temp_qr_payment_mode=0 WHERE id=1"
+        )
+    client.get("/")
+    with client.session_transaction() as session:
+        csrf = session["csrf_token"]
+    client.post(
+        "/upload",
+        data={
+            "documents": (io.BytesIO(valid_pdf()), "document.pdf"),
+            "csrf_token": csrf,
+            "customer_name": "Default Payment Customer",
+        },
+        content_type="multipart/form-data",
+    )
+    with client.session_transaction() as session:
+        job_id = session["job_id"]
+    post_csrf(
+        client,
+        f"/job/{job_id}/options",
+        {"mode": "bw", "sides": "one", "copies": "1"},
+    )
+    response = client.get(f"/job/{job_id}/payment")
+    assert response.status_code == 200
+    assert b"Open UPI app" in response.data
+    assert b"Temporary Bank Downtime" not in response.data
+
+
 def test_payment_page_shows_manual_upi_fallback(client):
     with kiosk_app.db() as conn:
         conn.execute(
-            "UPDATE settings SET upi_id='merchant@upi',payee_name='Test Shop',payment_qr_name='' WHERE id=1"
+            "UPDATE settings SET upi_id='merchant@upi',payee_name='Test Shop',payment_qr_name='',temp_qr_payment_mode=1 WHERE id=1"
         )
     client.get("/")
     with client.session_transaction() as session:
