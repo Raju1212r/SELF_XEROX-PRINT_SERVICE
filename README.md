@@ -10,14 +10,11 @@ Test mode is enabled by default. It writes a copy of each accepted document into
 It never sends a real print job.
 
 ```powershell
-cd "C:\Users\RAJU GARDAS\OneDrive\Desktop\project1"
 py -3.13 -m pip install -r requirements.txt
 py -3.13 app.py
 ```
 
-Open `http://127.0.0.1:8000/` locally.
-
-If port 8000 is already in use, start on another port:
+Open `http://127.0.0.1:8000/` locally. If port 8000 is already in use:
 
 ```powershell
 $env:KIOSK_PORT="8001"
@@ -35,7 +32,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 ```
 
 Localtunnel prints a temporary public HTTPS URL such as:
-`https://tame-roses-judge-xf6n.loca.lt`
+`https://<temporary-tunnel-address>`
 
 Set that URL as the **Fixed kiosk address** in the admin panel and print the
 poster. Keep the laptop and both terminal windows running.
@@ -57,7 +54,7 @@ $env:FLASK_SECRET_KEY="choose-a-long-random-secret"
 py -3.13 app.py
 ```
 
-Admin: `http://127.0.0.1:8000/admin`
+Admin: `http://127.0.0.1:8001/admin`
 
 ## Windows and SumatraPDF
 
@@ -71,7 +68,7 @@ Test mode only after approval and use a paid test job.
 ## Fixed QR and Wi-Fi address
 
 Set **Fixed kiosk address** in the admin panel to the laptop's static address, for
-example `http://192.168.1.20:8000`. The saved address is persistent. Open
+example `http://<laptop-ip>:8001` or a public HTTPS tunnel address. The saved address is persistent. Open
 `/print` for a printable poster. The QR contains that saved address.
 
 Reserve the laptop IP in the router/DHCP reservation settings:
