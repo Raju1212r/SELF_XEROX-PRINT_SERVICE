@@ -154,7 +154,8 @@ def test_payment_page_shows_manual_upi_fallback(client):
     assert response.status_code == 200
     assert b"merchant@upi" in response.data
     assert b"Copy UPI ID" in response.data
-    assert b"If payment is declined" in response.data
+    assert b"Temporary Bank Downtime" in response.data
+    assert b"Do not tap I have paid" in response.data
     assert b"upi://pay" in response.data
 
 
