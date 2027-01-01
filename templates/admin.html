@@ -118,11 +118,16 @@
               {% if job.status == 'paid_pending_confirmation' %}
               <div class="payment-window">
                 <span>Payment time</span>
-                <strong>[
-                  {% if job.upi_opened_at %}<span class="utc-time" data-utc="{{ job.upi_opened_at }}Z">{{ job.upi_opened_at }} UTC</span>{% else %}UPI app tap time unavailable{% endif %}
-                  <b>-</b>
-                  {% if job.paid_at %}<span class="utc-time" data-utc="{{ job.paid_at }}Z">{{ job.paid_at }} UTC</span>{% else %}I have paid time unavailable{% endif %}
-                ]</strong>
+                <strong>
+                  <span class="payment-date-line">Date unavailable</span>
+                  <span class="payment-time-range">
+                    [
+                    {% if job.upi_opened_at %}<span class="utc-time-start" data-utc="{{ job.upi_opened_at }}Z">{{ job.upi_opened_at }} UTC</span>{% else %}<span class="missing-time">UPI tap unavailable</span>{% endif %}
+                    -
+                    {% if job.paid_at %}<span class="utc-time-end" data-utc="{{ job.paid_at }}Z">{{ job.paid_at }} UTC</span>{% else %}<span class="missing-time">I have paid unavailable</span>{% endif %}
+                    ]
+                  </span>
+                </strong>
                 <small>UPI app link tapped → I Have Paid clicked</small>
               </div>
               {% endif %}
@@ -297,18 +302,31 @@
 
 <script>
 function formatUtcTimes() {
-  document.querySelectorAll('.utc-time[data-utc]').forEach(element => {
-    const date=new Date(element.dataset.utc);
-    if (Number.isNaN(date.getTime())) return;
-    element.textContent=date.toLocaleString(undefined, {
-      year:'numeric',
-      month:'short',
-      day:'2-digit',
-      hour:'2-digit',
-      minute:'2-digit',
-      second:'2-digit',
-      timeZoneName:'short'
+  document.querySelectorAll('.payment-window').forEach(windowElement => {
+    const startElement=windowElement.querySelector('.utc-time-start');
+    const endElement=windowElement.querySelector('.utc-time-end');
+    const dateElement=windowElement.querySelector('.payment-date-line');
+    if (!startElement && !endElement) return;
+
+    const startDate=startElement ? new Date(startElement.dataset.utc) : null;
+    const endDate=endElement ? new Date(endElement.dataset.utc) : null;
+    const referenceDate=startDate && !Number.isNaN(startDate.getTime()) ? startDate : endDate;
+    if (!referenceDate || Number.isNaN(referenceDate.getTime())) return;
+
+    dateElement.textContent=referenceDate.toLocaleDateString(undefined, {
+      year:'numeric', month:'short', day:'2-digit'
     });
+
+    if (startElement && startDate && !Number.isNaN(startDate.getTime())) {
+      startElement.textContent=startDate.toLocaleTimeString(undefined, {
+        hour:'2-digit', minute:'2-digit', second:'2-digit'
+      });
+    }
+    if (endElement && endDate && !Number.isNaN(endDate.getTime())) {
+      endElement.textContent=endDate.toLocaleTimeString(undefined, {
+        hour:'2-digit', minute:'2-digit', second:'2-digit'
+      });
+    }
   });
 }
 formatUtcTimes();

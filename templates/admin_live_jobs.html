@@ -16,11 +16,16 @@
     {% if job.status == 'paid_pending_confirmation' %}
     <div class="payment-window">
       <span>Payment time</span>
-      <strong>[
-        {% if job.upi_opened_at %}<span class="utc-time" data-utc="{{ job.upi_opened_at }}Z">{{ job.upi_opened_at }} UTC</span>{% else %}UPI app tap time unavailable{% endif %}
-        <b>-</b>
-        {% if job.paid_at %}<span class="utc-time" data-utc="{{ job.paid_at }}Z">{{ job.paid_at }} UTC</span>{% else %}I have paid time unavailable{% endif %}
-      ]</strong>
+      <strong>
+        <span class="payment-date-line">Date unavailable</span>
+        <span class="payment-time-range">
+          [
+          {% if job.upi_opened_at %}<span class="utc-time-start" data-utc="{{ job.upi_opened_at }}Z">{{ job.upi_opened_at }} UTC</span>{% else %}<span class="missing-time">UPI tap unavailable</span>{% endif %}
+          -
+          {% if job.paid_at %}<span class="utc-time-end" data-utc="{{ job.paid_at }}Z">{{ job.paid_at }} UTC</span>{% else %}<span class="missing-time">I have paid unavailable</span>{% endif %}
+          ]
+        </span>
+      </strong>
       <small>UPI app link tapped → I Have Paid clicked</small>
     </div>
     {% endif %}
