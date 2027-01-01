@@ -23,23 +23,24 @@ py -3.13 app.py
 
 ## Internet access for users
 
-For customers using mobile internet instead of the kiosk Wi-Fi, start both the
-Flask server and public tunnel:
+For customers using mobile internet, start the Flask server and a temporary
+Cloudflare Quick Tunnel:
 
 ```powershell
 Set-ExecutionPolicy -Scope Process Bypass
 .\start-public-kiosk.ps1
 ```
 
-Localtunnel prints a temporary public HTTPS URL such as:
+Cloudflared prints a temporary public HTTPS URL such as:
 `https://<temporary-tunnel-address>`
 
 Set that URL as the **Fixed kiosk address** in the admin panel and print the
-poster. Keep the laptop and both terminal windows running.
+poster. Keep the laptop and terminal window running.
 
-Quick Tunnel URLs are temporary and change whenever the tunnel restarts. For a
-permanent QR address, create a Cloudflare account, add a named tunnel and a
-domain, then replace the tunnel start command with that named tunnel.
+Quick Tunnel URLs are temporary and change whenever the tunnel restarts. They
+require no Cloudflare account, but they are intended for testing and
+temporary use. For a permanent QR address, authenticate Cloudflare and create
+a named tunnel for a hostname in a Cloudflare-managed domain.
 
 Then open `http://127.0.0.1:8001/` locally.
 

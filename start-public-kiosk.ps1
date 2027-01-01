@@ -17,16 +17,17 @@ for ($attempt = 1; $attempt -le 20; $attempt++) {
     Start-Sleep -Seconds 1
 }
 
-$nodeDirectory = "C:\Program Files\nodejs"
-if (Test-Path $nodeDirectory) {
-    $env:Path = "$nodeDirectory;$env:Path"
+$cloudflared = Get-Command cloudflared -ErrorAction SilentlyContinue
+if ($cloudflared) {
+    $cloudflaredPath = $cloudflared.Source
+} else {
+    $cloudflaredPath = "C:\Program Files (x86)\cloudflared\cloudflared.exe"
 }
-
-$npx = Get-Command npx -ErrorAction SilentlyContinue
-if (-not $npx) {
-    Write-Host "Node.js/npx is not available. Install Node.js LTS, then run this script again." -ForegroundColor Red
+if (-not (Test-Path $cloudflaredPath)) {
+    Write-Host "cloudflared is not installed. Install it with: winget install --id Cloudflare.cloudflared" -ForegroundColor Red
     exit 1
 }
 
-Write-Host "Starting public tunnel for http://127.0.0.1:8001/" -ForegroundColor Green
-& $npx.Source --yes localtunnel --port 8001
+Write-Host "Starting temporary Cloudflare Tunnel for http://127.0.0.1:8001/" -ForegroundColor Green
+Write-Host "Copy the generated trycloudflare.com URL into Admin > Change settings > Fixed kiosk address." -ForegroundColor Yellow
+& $cloudflaredPath tunnel --url http://127.0.0.1:8001
