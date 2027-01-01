@@ -151,6 +151,9 @@ def init_db():
             amount_paid TEXT NOT NULL DEFAULT '',
             payer_name TEXT NOT NULL DEFAULT '',
             payment_time TEXT NOT NULL DEFAULT '',
+            payment_started_at TEXT,
+            upi_opened_at TEXT,
+            payment_returned_at TEXT,
             created_at TEXT NOT NULL,
             expires_at TEXT NOT NULL
         );
@@ -187,6 +190,18 @@ def init_db():
         if "payment_time" not in job_columns_now:
             conn.execute(
                 "ALTER TABLE jobs ADD COLUMN payment_time TEXT NOT NULL DEFAULT ''"
+            )
+        if "payment_started_at" not in job_columns_now:
+            conn.execute(
+                "ALTER TABLE jobs ADD COLUMN payment_started_at TEXT"
+            )
+        if "upi_opened_at" not in job_columns_now:
+            conn.execute(
+                "ALTER TABLE jobs ADD COLUMN upi_opened_at TEXT"
+            )
+        if "payment_returned_at" not in job_columns_now:
+            conn.execute(
+                "ALTER TABLE jobs ADD COLUMN payment_returned_at TEXT"
             )
         old_settings_table = conn.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='settings_old'"
@@ -589,6 +604,13 @@ def payment(job_id):
         abort(404)
     if active_payment_job_id() != job_id:
         return render_template("busy.html"), 409
+    with db() as conn:
+        conn.execute(
+            "UPDATE jobs SET payment_started_at=COALESCE(payment_started_at,?) "
+            "WHERE id=?",
+            (utcnow(), job_id),
+        )
+        job = conn.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
     s = settings()
     upi = build_upi_payment_link(
         job_id,
@@ -606,6 +628,25 @@ def payment(job_id):
         payee_name=s["payee_name"],
         temp_qr_payment_mode=bool(s["temp_qr_payment_mode"]),
     )
+
+
+@app.route("/job/<job_id>/payment-event", methods=["POST"])
+def record_payment_event(job_id):
+    if active_payment_job_id() != job_id:
+        return jsonify(active=False), 409
+    event = request.form.get("event", "").strip()
+    column = {
+        "opened": "upi_opened_at",
+        "returned": "payment_returned_at",
+    }.get(event)
+    if not column:
+        return jsonify(ok=False), 400
+    with db() as conn:
+        conn.execute(
+            f"UPDATE jobs SET {column}=COALESCE({column},?) WHERE id=?",
+            (utcnow(), job_id),
+        )
+    return jsonify(ok=True)
 
 
 @app.route("/job/<job_id>/heartbeat")
@@ -734,7 +775,8 @@ def admin():
     with db() as conn:
         jobs = conn.execute(
             "SELECT id,customer_name,pages,mode,sides,copies,amount,amount_paid,payer_name,payment_time,payment_utr,status,print_attempted,"
-            "created_at,paid_at,confirmed_at FROM jobs ORDER BY created_at DESC LIMIT 200"
+            "created_at,paid_at,confirmed_at,payment_started_at,upi_opened_at,payment_returned_at "
+            "FROM jobs ORDER BY created_at DESC LIMIT 200"
         ).fetchall()
         job_counts = dict(conn.execute(
             "SELECT status,COUNT(*) FROM jobs GROUP BY status"
@@ -767,7 +809,8 @@ def admin_live():
     with db() as conn:
         jobs = conn.execute(
             "SELECT id,customer_name,pages,mode,sides,copies,amount,amount_paid,"
-            "payer_name,payment_time,payment_utr,status FROM jobs ORDER BY created_at DESC LIMIT 200"
+            "payer_name,payment_time,payment_utr,status,paid_at,payment_started_at,"
+            "upi_opened_at,payment_returned_at FROM jobs ORDER BY created_at DESC LIMIT 200"
         ).fetchall()
         job_counts = dict(conn.execute(
             "SELECT status,COUNT(*) FROM jobs GROUP BY status"

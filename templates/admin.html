@@ -115,6 +115,15 @@
               {% if job.payer_name %}<div><span>Payer</span><strong>{{ job.payer_name }}</strong></div>{% endif %}
               {% if job.payment_time %}<div><span>Paid at</span><strong>{{ job.payment_time }}</strong></div>{% endif %}
               <div><span>UPI UTR</span><strong>{{ job.payment_utr or '-' }}</strong></div>
+              {% if job.status == 'paid_pending_confirmation' %}
+              <div class="payment-window">
+                <span>Likely payment window</span>
+                <strong>From <b>{{ job.payment_started_at or 'Payment page opened time unavailable' }}</b> to <b>{{ job.paid_at or 'I have paid time unavailable' }}</b></strong>
+                {% if job.upi_opened_at or job.payment_returned_at %}
+                <small>UPI app opened: {{ job.upi_opened_at or '-' }} | Browser returned: {{ job.payment_returned_at or '-' }}</small>
+                {% endif %}
+              </div>
+              {% endif %}
             </div>
             <div class="job-actions">
               {% if job.status == 'paid_pending_confirmation' %}
@@ -123,7 +132,9 @@
                 <label>Required amount<input type="text" value="₹{{ job.amount }}" readonly></label>
                 <label>Amount paid<input type="number" name="amount_paid" min="0.01" step="0.01" required></label>
                 <label>Payer name<input type="text" name="payer_name" maxlength="100" required></label>
-                <label>Payment date and time<input type="datetime-local" name="payment_time" required></label>
+                <label>Payment date and time
+                  <input type="datetime-local" name="payment_time" value="{% if job.paid_at %}{{ job.paid_at[:16]|replace(' ','T') }}{% elif job.payment_started_at %}{{ job.payment_started_at[:16]|replace(' ','T') }}{% endif %}" required>
+                </label>
                 <label>UPI UTR (optional)<input type="text" name="payment_utr" maxlength="35"></label>
                 <button type="submit">Confirm</button>
               </form>

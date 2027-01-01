@@ -19,7 +19,7 @@
 </div>
 {% endif %}
 {% if not temp_qr_payment_mode %}
-<p><a class="button" href="{{ upi }}">Open UPI app</a></p>
+<p><a class="button" id="open-upi-app" href="{{ upi }}">Open UPI app</a></p>
 {% else %}
 <div class="payment-recovery">
   <strong>For the most reliable payment:</strong>
@@ -46,6 +46,28 @@
 setInterval(() => {
   fetch('{{ url_for("payment_heartbeat", job_id=job.id) }}').catch(() => {});
 }, 60000);
+const paymentEventUrl='{{ url_for("record_payment_event", job_id=job.id) }}';
+const csrfInput=document.querySelector('input[name="csrf_token"]');
+const paymentCsrf=csrfInput ? csrfInput.value : '';
+async function recordPaymentEvent(eventName) {
+  try {
+    await fetch(paymentEventUrl, {
+      method:'POST',
+      headers:{'Content-Type':'application/x-www-form-urlencoded'},
+      body:new URLSearchParams({event:eventName,csrf_token:paymentCsrf})
+    });
+  } catch (error) {}
+}
+document.querySelector('#open-upi-app')?.addEventListener('click', () => {
+  sessionStorage.setItem('upi-return-{{ job.id }}','1');
+  recordPaymentEvent('opened');
+});
+window.addEventListener('pageshow', () => {
+  if (sessionStorage.getItem('upi-return-{{ job.id }}') === '1') {
+    sessionStorage.removeItem('upi-return-{{ job.id }}');
+    recordPaymentEvent('returned');
+  }
+});
 document.querySelector('#copy-upi')?.addEventListener('click', async () => {
   const text=document.querySelector('#upi-id')?.textContent || '';
   try {

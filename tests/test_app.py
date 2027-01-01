@@ -379,6 +379,49 @@ def test_customer_paid_button_does_not_require_payment_details(client):
     assert status[1:] == ("", "", "", "")
 
 
+def test_payment_activity_window_is_recorded(client):
+    client.get("/")
+    with client.session_transaction() as session:
+        csrf = session["csrf_token"]
+    client.post(
+        "/upload",
+        data={
+            "documents": (io.BytesIO(valid_pdf()), "window.pdf"),
+            "csrf_token": csrf,
+            "customer_name": "Window Customer",
+        },
+        content_type="multipart/form-data",
+    )
+    with client.session_transaction() as session:
+        job_id = session["job_id"]
+    post_csrf(
+        client,
+        f"/job/{job_id}/options",
+        {"mode": "bw", "sides": "one", "copies": "1"},
+    )
+    client.get(f"/job/{job_id}/payment")
+    post_csrf(client, f"/job/{job_id}/payment-event", {"event": "opened"})
+    post_csrf(client, f"/job/{job_id}/payment-event", {"event": "returned"})
+    post_csrf(client, f"/job/{job_id}/paid")
+
+    with kiosk_app.db() as conn:
+        job = conn.execute(
+            "SELECT payment_started_at,upi_opened_at,payment_returned_at,paid_at "
+            "FROM jobs WHERE id=?",
+            (job_id,),
+        ).fetchone()
+    assert all(job[column] for column in ("payment_started_at", "upi_opened_at", "payment_returned_at", "paid_at"))
+
+    with client.session_transaction() as session:
+        session["admin"] = True
+        session["csrf_token"] = "test-token"
+    response = client.get("/admin/live")
+    payload = response.get_json()
+    assert "Likely payment window" in payload["jobs"]
+    assert "UPI app opened" in payload["jobs"]
+    assert "Browser returned" in payload["jobs"]
+
+
 def test_mark_paid_releases_payment_lock(client):
     client.get("/")
     with client.session_transaction() as session:
