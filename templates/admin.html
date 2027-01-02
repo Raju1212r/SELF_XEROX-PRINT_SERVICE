@@ -59,8 +59,9 @@
           <span class="live-indicator"><span></span> Live updates</span>
         </div>
         <div class="keyboard-hint" aria-label="Keyboard shortcuts">
-          <span><kbd>Alt+Enter</kbd> Confirm / Reprint</span>
-          <span><kbd>Alt+Esc</kbd> Reject</span>
+          <span><kbd>C</kbd> / <kbd>Ctrl+C</kbd> / <kbd>Ctrl+P</kbd> Confirm, or reprint rejected/expired</span>
+          <span><kbd>R</kbd> / <kbd>Ctrl+R</kbd> Reject</span>
+          <span><kbd>P</kbd> / <kbd>Ctrl+P</kbd> Reprint rejected or expired</span>
           <span><kbd>↑</kbd><kbd>↓</kbd> Select job</span>
         </div>
 
@@ -390,6 +391,15 @@ function submitSelectedJobAction(action) {
   } else if (action === 'reprint') {
     const form=card.querySelector('form[action*="/reprint"]');
     if (form) form.requestSubmit();
+  } else if (action === 'status-aware') {
+    const status=card.dataset.jobStatus || '';
+    if (status === 'rejected' || status === 'expired') {
+      const reprintForm=card.querySelector('form[action*="/reprint"]');
+      if (reprintForm) reprintForm.requestSubmit();
+    } else {
+      const confirmForm=card.querySelector('form[action*="/confirm"]');
+      if (confirmForm) confirmForm.requestSubmit();
+    }
   }
 }
 
@@ -404,21 +414,32 @@ document.addEventListener('focusin', event => {
 });
 
 document.addEventListener('keydown', event => {
+  const typingTarget=event.target instanceof HTMLElement
+    && (event.target.matches('input, textarea, select') || event.target.isContentEditable);
+  const key=event.key.toLowerCase();
+
   if (event.altKey && event.key === '1') {
     event.preventDefault(); showAdminView('live');
   } else if (event.altKey && event.key === '2') {
     event.preventDefault(); showAdminView('settings');
   } else if (event.altKey && event.key === '3') {
     event.preventDefault(); showAdminView('holdings');
-  } else if (event.ctrlKey && event.key.toLowerCase() === 'd') {
+  } else if (event.ctrlKey && key === 'd') {
     event.preventDefault(); showAdminView('delete');
-  } else if (event.ctrlKey && event.key.toLowerCase() === 'q') {
+  } else if (event.ctrlKey && key === 'q') {
     event.preventDefault(); showAdminView('logout');
-  } else if (event.altKey && event.key === 'Enter') {
-    event.preventDefault();
-    submitSelectedJobAction('confirm');
-  } else if (event.altKey && event.key === 'Escape') {
+  } else if (!typingTarget && event.ctrlKey && key === 'c') {
+    event.preventDefault(); submitSelectedJobAction('confirm');
+  } else if (!typingTarget && event.ctrlKey && key === 'r') {
     event.preventDefault(); submitSelectedJobAction('reject');
+  } else if (!typingTarget && event.ctrlKey && key === 'p') {
+    event.preventDefault(); submitSelectedJobAction('status-aware');
+  } else if (!typingTarget && key === 'c') {
+    event.preventDefault(); submitSelectedJobAction('confirm');
+  } else if (!typingTarget && key === 'r') {
+    event.preventDefault(); submitSelectedJobAction('reject');
+  } else if (!typingTarget && key === 'p') {
+    event.preventDefault(); submitSelectedJobAction('status-aware');
   } else if (event.key === 'ArrowDown') {
     event.preventDefault(); selectAdjacentJob(1);
   } else if (event.key === 'ArrowUp') {
